@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="迟川微信" />
   <meta name="theme-color" content="#ededed" />
-    <link rel="apple-touch-icon" sizes="180x180" href="./icon.jpg?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.jpg?v=2" />
   <link rel="icon" type="image/jpeg" href="./icon.jpg?v=2" />
   <title>迟川 · 原生微信风伴侣小手机</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -102,7 +102,8 @@
     }
 
     .phone-shell {
-      position: relative;
+      position: fixed;
+      inset: 0;
       width: 100%;
       max-width: 450px;
       height: var(--app-h);
@@ -132,7 +133,7 @@
        ========================================================================= */
     .wx-hd {
       flex-shrink: 0;
-      padding: max(12px, var(--sat)) 14px 10px;
+      padding: max(10px, var(--sat)) 14px 10px;
       background: var(--bg-header);
       border-bottom: 0.5px solid var(--line);
       display: grid;
@@ -271,7 +272,7 @@
     .wx-sw.on i { transform: translateX(20px); }
 
     /* =========================================================================
-       三、二级全屏推入层（聊天页 / 好友配置页 / 我的人设 / TA 的提醒）
+       三、二级全屏推入层（聊天页 / 好友配置页 / 我的人设 / 个人朋友圈主页）
        ========================================================================= */
     .sub-layer {
       position: absolute;
@@ -289,7 +290,7 @@
     }
 
     /* =========================================================================
-       四、微信聊天界面（复刻图 1 与图 3：带尖角气泡、语音转写、回到最新消息）
+       四、微信聊天界面（带尖角气泡、语音转写、回到最新消息）
        ========================================================================= */
     .chat-stage {
       flex: 1;
@@ -385,7 +386,7 @@
       border-left: 6px solid var(--bub-me);
     }
 
-    /* 语音条 + 下方转写卡片（严格复刻图 1） */
+    /* 语音条 + 下方转写卡片 */
     .voice-bub {
       position: relative;
       min-width: 96px;
@@ -428,9 +429,10 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     }
 
-    /* 聊天照片/自拍（图 1 竖版无边框圆角大图）与贴纸 */
+    /* 聊天照片/自拍与贴纸 */
     .msg-photo {
-      max-width: 176px;
+      width: 168px;
+      max-width: 186px;
       max-height: 240px;
       border-radius: 8px;
       object-fit: cover;
@@ -456,7 +458,7 @@
       border: 0.5px solid var(--line);
     }
 
-    /* 悬浮「↓ 回到最新消息」胶囊（复刻图 1） */
+    /* 悬浮「↓ 回到最新消息」胶囊 */
     .jump-latest {
       position: absolute;
       right: 12px;
@@ -475,7 +477,7 @@
       gap: 4px;
     }
 
-    /* 微信底部输入栏（图 1 与图 3） */
+    /* 微信底部输入栏 */
     .chat-bar {
       position: relative;
       z-index: 6;
@@ -517,7 +519,7 @@
     }
 
     /* =========================================================================
-       五、全屏微信语音互动录音层（严格复刻图 3：绿波纹胶囊 + 取消/转文字）
+       五、全屏微信语音互动录音层
        ========================================================================= */
     .voice-overlay {
       position: absolute;
@@ -616,7 +618,7 @@
     }
 
     /* =========================================================================
-       六、好友配置 8 宫格（复刻图 5）与 聊天底部零卡死抽屉
+       六、好友配置 8 宫格与聊天底部零卡死抽屉
        ========================================================================= */
     .cfg-grid-8 {
       display: grid;
@@ -652,7 +654,7 @@
       flex-direction: column;
     }
     .drawer-body {
-      height: 220px;
+      height: 210px;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       padding: 12px 14px;
@@ -888,15 +890,21 @@
 
   <script>
     /* =========================================================================
-       一、屏幕高度同步与原生微信 SVG 图标库
+       一、屏幕高度精准自适应（严格匹配真实可视区域，底部永不超屏）
        ========================================================================= */
     function syncHeight() {
-      const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
-      const h = standalone ? Math.max(window.innerHeight, window.screen.height) : window.innerHeight;
+      const h = (window.visualViewport && window.visualViewport.height)
+        ? Math.round(window.visualViewport.height)
+        : window.innerHeight;
       document.documentElement.style.setProperty('--app-h', h + 'px');
+      window.scrollTo(0, 0);
     }
     syncHeight();
     window.addEventListener('resize', syncHeight);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncHeight);
+      window.visualViewport.addEventListener('scroll', () => window.scrollTo(0, 0));
+    }
 
     const IC = {
       chat: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
@@ -920,10 +928,10 @@
     const svg = (k, s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${IC[k] || ''}</svg>`;
 
     /* =========================================================================
-       二、默认意境配图生成器（用于迟川自带照片库 & 图文朋友圈，无需外链图片）
+       二、默认意境配图生成器（含明确宽高，苹果 Safari 100% 正常显示）
        ========================================================================= */
     function makeSceneDataUrl(bg1, bg2, accent, title, sub) {
-      const s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440">
+      const s = `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="440" viewBox="0 0 360 440">
         <defs>
           <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="${bg1}"/>
@@ -1095,7 +1103,6 @@
     const GEMINI_PRESETS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3-flash-preview'];
     const OPENAI_PRESETS = ['gpt-4o-mini', 'gpt-4o', 'deepseek-chat', 'claude-3-7-sonnet-20250219', 'qwen-plus'];
 
-    /* 全员独立人设档案（陈序哥哥 / 林家豪 / 莉莉 / 乔尼）——自带称呼矩阵与防串戏铁律 */
     function makeDefaultContacts() {
       const now = Date.now();
       return [
@@ -1195,7 +1202,6 @@
       ];
     }
 
-    /* 御园 4 人群聊初始数据（御园是迟川和迟琰在上海的家，群名支持随时修改） */
     function makeDefaultGroups() {
       const now = Date.now();
       return [
@@ -1337,7 +1343,6 @@
         const p = JSON.parse(raw);
         const needsLoreUpgrade = !p.loreVersion || p.loreVersion < LORE_VERSION;
 
-        // 无损合并联系人：若升级到 v3，用最新版鲜明人设刷新内置 4 位好友（保留用户的聊天记录、头像和新增好友）
         const defContactMap = new Map(def.contacts.map(c => [c.id, c]));
         const savedContacts = Array.isArray(p.contacts) ? p.contacts : [];
         const mergedContacts = savedContacts.map(c => {
@@ -1356,7 +1361,6 @@
         const cIds = new Set(mergedContacts.map(c => c.id));
         def.contacts.forEach(c => { if (!cIds.has(c.id)) mergedContacts.push(c); });
 
-        // 无损合并群聊：刷新御园背景并自动纠正旧版误写的“来御园串门”台词
         const savedGroups = Array.isArray(p.groups) ? p.groups : [];
         const mergedGroups = savedGroups.map(g => {
           if (g.id === 'group_yuyuan' && needsLoreUpgrade) {
@@ -1373,7 +1377,6 @@
         const gIds = new Set(mergedGroups.map(g => g.id));
         def.groups.forEach(g => { if (!gIds.has(g.id)) mergedGroups.push(g); });
 
-        // 人设卡与世界书平滑升级（保留用户自建词条与自建人设）
         let mergedPersonas = Array.isArray(p.personas) && p.personas.length ? p.personas : def.personas;
         if (needsLoreUpgrade) {
           mergedPersonas = mergedPersonas.map(per =>
@@ -1394,6 +1397,15 @@
           ? [...savedMoments, ...makeExtraSeedMoments().filter(m => !mIds.has(m.id))]
           : def.moments;
 
+        // 顺便刷新默认示例照片的 SVG 尺寸属性，防止旧缓存 SVG 塌陷
+        const defPhotoMap = new Map(DEFAULT_PHOTOS.map(x => [x.id, x.url]));
+        const mergedPhotos = (Array.isArray(p.photos) && p.photos.length ? p.photos : def.photos).map(ph =>
+          defPhotoMap.has(ph.id) ? { ...ph, url: defPhotoMap.get(ph.id) } : ph
+        );
+        const mergedMsgs = (Array.isArray(p.msgs) ? p.msgs : def.msgs).map(m =>
+          m && m.type === 'photo' && m.photoId && defPhotoMap.has(m.photoId) ? { ...m, photoUrl: defPhotoMap.get(m.photoId) } : m
+        );
+
         const nextState = {
           ...def, ...p,
           loreVersion: LORE_VERSION,
@@ -1406,9 +1418,9 @@
           personas: mergedPersonas,
           worldbook: mergedWb,
           memories: needsLoreUpgrade && (!p.memories || p.memories.length <= 3) ? def.memories : (Array.isArray(p.memories) ? p.memories : def.memories),
-          photos: Array.isArray(p.photos) && p.photos.length ? p.photos : def.photos,
+          photos: mergedPhotos,
           wardrobe: needsLoreUpgrade ? def.wardrobe : (Array.isArray(p.wardrobe) && p.wardrobe.length ? p.wardrobe : def.wardrobe),
-          msgs: Array.isArray(p.msgs) ? p.msgs : def.msgs,
+          msgs: mergedMsgs,
           moments: mergedMoments,
           reminders: Array.isArray(p.reminders) ? p.reminders : def.reminders,
           reminderLogs: Array.isArray(p.reminderLogs) ? p.reminderLogs : [],
@@ -1416,9 +1428,7 @@
           dadVault: Array.isArray(p.dadVault) ? p.dadVault : [],
           chatMedia: (p.chatMedia && typeof p.chatMedia === 'object') ? p.chatMedia : {}
         };
-        if (needsLoreUpgrade) {
-          try { localStorage.setItem(LS_KEY, JSON.stringify(nextState)); } catch {}
-        }
+        try { localStorage.setItem(LS_KEY, JSON.stringify(nextState)); } catch {}
         return nextState;
       } catch {
         return def;
@@ -1427,33 +1437,32 @@
 
     let ST = loadState();
     const RT = {
-      tab: 'chats',          // chats | moments | reminders | me
+      tab: 'chats',
       chatOpen: false,
-      activeChatId: 'chichuan', // 'chichuan' | contact.id | group.id
-      configView: null,      // null | 'friend' | 'personas' | 'worldbook' | 'contact' | 'group'
-      profileKey: null,      // null | 'me' | 'chichuan' | contact.id | 'name:xxx'
-      friendSubTab: 'schedule', // basic | schedule | proactive | memory | sticker | photo | wardrobe | moments
-      inputMode: 'text',     // text | voice
-      drawer: null,          // null | 'sticker' | 'plus'
-      stkTab: 'bunny',       // bunny | fav | emoji | dad
+      activeChatId: 'chichuan',
+      configView: null,
+      profileKey: null,
+      friendSubTab: 'schedule',
+      inputMode: 'text',
+      drawer: null,
+      stkTab: 'bunny',
       manageFav: false,
       typing: false,
       sending: false,
       batchMode: false,
       batchSel: new Set(),
       undoMsgs: null,
-      voiceExpanded: {},     // msgId -> bool（默认展开，类似图 1）
+      voiceExpanded: {},
       showJumpLatest: false,
       personaSearch: '',
       fileTarget: null,
       toastTimer: null,
       turnsSinceStk: 2,
       justSentStk: false,
-      // 语音按住说话状态
       recActive: false,
       recStartTs: 0,
       recTimerId: null,
-      recMode: 'send',       // send | cancel | totext
+      recMode: 'send',
       recSpeechText: '',
       recObj: null
     };
@@ -1536,7 +1545,6 @@
       return ST.personas.find(p => p.id === ST.friend.boundPersonaId) || ST.personas[0] || { name: '迟川', content: DEFAULT_PERSONA_TEXT };
     }
 
-    /* ---------- 多联系人 & 群聊统一检索与头像助手 ---------- */
     function getPersonInfo(key) {
       if (key === 'me' || key === ST.user.name || key === '迟琰') {
         return { id: 'me', kind: 'me', name: ST.user.name, avatar: ST.user.avatar, avText: ST.user.name.slice(0, 1), avBg: 'linear-gradient(135deg,#e59ab2,#cf7090)', coverBg: 'linear-gradient(155deg,#4f3440,#9c657b)', bio: ST.user.bio || '记录日常 ✨' };
@@ -1581,7 +1589,6 @@
       return (ST.unread || 0) + cSum + gSum;
     }
 
-    /* 1v1 好友独立系统提示词（严格防串人设：绝不带入迟川人设与亲密称呼） */
     function buildContactSystemPrompt(contact) {
       const wbStr = ST.worldbook.filter(w => w.enabled && w.always).map(w => `·【${w.title}】${w.content}`).join('\n');
       return `${contact.persona}
@@ -1598,7 +1605,6 @@ ${wbStr ? `\n【激活世界书】\n${wbStr}` : ''}
 3. 严格输出 JSON：{"bubbles":["回复"]}`;
     }
 
-    /* 群聊独立系统提示词（明确角色称呼矩阵 + 御园是迟川和迟琰的家） */
     function buildGroupSystemPrompt(group) {
       return `你正在模拟一个真实的上海亲友微信群聊「${group.name}」。
 【共同地点与时间铁律】
@@ -1758,14 +1764,12 @@ ${wbStr ? `\n【激活世界书】\n${wbStr}` : ''}
       const persona = getBoundPersona();
       const wantsEnd = !USER_KEEP_RE.test(latestUserText) && USER_END_RE.test(latestUserText);
 
-      // 实时日程与穿搭上下文（复刻图 5）
       let liveCtx = '';
       if (ST.friend.scheduleOn && ST.friend.live) {
         const lv = ST.friend.live;
         liveCtx = `\n【你此刻的真实状态与穿搭】正在做：${lv.doing}｜地点：${lv.location}｜天气：${lv.weather}｜心情：${lv.mood}｜今日穿搭：${lv.outfit}｜手机状态：${lv.phoneStatus}。`;
       }
 
-      // 激活的世界书（常驻 + 关键词命中）
       const blob = latestUserText + '\n' + ST.msgs.slice(-6).map(m => m.text || m.label || '').join('\n');
       const wbs = ST.worldbook.filter(w => {
         if (!w.enabled) return false;
@@ -1775,10 +1779,8 @@ ${wbStr ? `\n【激活世界书】\n${wbStr}` : ''}
       const wbStr = wbs.map(w => `·【${w.title}】${w.content}`).join('\n');
       const memStr = ST.memories.slice(0, 6).map((x, i) => `${i + 1}. ${x}`).join('\n');
 
-      // 照片库候选（支持功能调用发送自拍/日常照片）
       const photoList = ST.photos.slice(0, 6).map(p => `${p.id}(${p.tag}:${p.desc || ''})`).join('、');
 
-      // 贴纸候选（精简 4 枚防复读）
       let stkHint = '';
       if (ST.friend.dadStkFreq !== 'off') {
         const used = new Set(getRecentDadStks(4));
@@ -1995,7 +1997,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       return `${prefix}${m.text || ''}`;
     }
 
-    /* ---------- 1. 纯净原生微信消息列表页（仅消息列表：迟川 / 御园群聊 / 陈序哥哥 / 林家豪 / 莉莉 / 乔尼） ---------- */
     function renderChatsTab() {
       const totalUnread = getTotalUnread();
       const dadLast = ST.msgs[ST.msgs.length - 1];
@@ -2018,7 +2019,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         }))
       ];
 
-      // 非置顶联系人按最新消息时间倒序排（像真微信一样）
       const pinnedRows = rows.filter(r => r.pinned);
       const normalRows = rows.filter(r => !r.pinned).sort((a, b) => (b.last?.ts || 0) - (a.last?.ts || 0));
       const allRows = [...pinnedRows, ...normalRows];
@@ -2117,7 +2117,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       };
     }
 
-    /* ---------- 2. 图文动态朋友圈（复刻图 2 + 点击任意头像看个人相册 + 点赞原地锁滚动不跳顶） ---------- */
     function resolveMomentAuthorKey(m) {
       if (m.authorId) return m.authorId;
       if (m.isDad || m.author === ST.friend.name || m.author === '迟川') return 'chichuan';
@@ -2146,7 +2145,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
 
       $('mainView').innerHTML = `
         <div id="momentsScroll" class="flex-1 min-h-0 overflow-y-auto no-sb bg-[var(--bg-card)] pb-8">
-          <!-- 顶部全出血朋友圈封面（点击右下角自己头像/名字可看我的朋友圈主页） -->
           <div class="relative h-64 w-full" style="${coverStyle}">
             <div class="absolute inset-0" style="background:linear-gradient(to top,rgba(0,0,0,0.45),transparent 52%)"></div>
             <div class="relative z-10 flex items-center justify-between px-4" style="padding-top:max(14px,var(--sat))">
@@ -2162,7 +2160,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             </div>
           </div>
 
-          <!-- 快捷触发栏 -->
           <div class="px-4 pt-9 pb-2 flex items-center justify-between border-b" style="border-color:var(--line)">
             <span class="text-[11.5px]" style="color:var(--text-dim)">轻触头像可看个人朋友圈</span>
             <div class="flex items-center gap-3">
@@ -2171,7 +2168,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             </div>
           </div>
 
-          <!-- 动态流 -->
           <div class="divide-y" style="border-color:var(--line)">
             ${ST.moments.map((m, idx) => {
               const aKey = resolveMomentAuthorKey(m);
@@ -2220,13 +2216,11 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         $('mmNpcPost').onclick = () => { closeModal(); generateFriendMoment(); };
       };
 
-      // 点击任意头像或昵称，进入 TA 的微信个人朋友圈主页
       $('mainView').querySelectorAll('[data-open-profile]').forEach(el => {
         el.onclick = e => { e.stopPropagation(); openPersonalProfile(el.dataset.openProfile); };
       });
       $('mainView').querySelectorAll('[data-zoom]').forEach(img => { img.onclick = () => openLightbox(img.dataset.zoom); });
 
-      // 原地切换点赞状态：彻底不重绘整个页面，绝不再跳回顶部！
       $('mainView').querySelectorAll('[data-mlike]').forEach(b => {
         b.onclick = () => {
           SFX.tap();
@@ -2287,7 +2281,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       toast(`${c.name} 发了一条新朋友圈 ✦`);
     }
 
-    /* ---------- 微信同款个人朋友圈主页/相册（点任意头像进入） ---------- */
     function openPersonalProfile(key) {
       SFX.tap();
       RT.profileKey = key;
@@ -2308,7 +2301,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       const p = getPersonInfo(key);
       const mine = ST.moments.filter(m => resolveMomentAuthorKey(m) === p.id || m.author === p.name);
 
-      // 按日期分组（今天 / 昨天 / M月D日）
       const groups = [];
       const gMap = new Map();
       const nowD = new Date();
@@ -2338,7 +2330,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
 
       $('profileLayer').innerHTML = `
         <div id="profileScroll" class="flex-1 min-h-0 overflow-y-auto no-sb bg-[var(--bg-card)] pb-10">
-          <!-- 个人相册顶部封面 -->
           <div class="relative h-56 w-full" style="${coverStyle}">
             <div class="absolute inset-0" style="background:linear-gradient(to top,rgba(0,0,0,0.42),transparent 55%)"></div>
             <div class="relative z-10 flex items-center justify-between px-4" style="padding-top:max(14px,var(--sat))">
@@ -2351,13 +2342,11 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             </div>
           </div>
 
-          <!-- 个性签名与统计 -->
           <div class="px-4 pt-9 pb-4 border-b text-right" style="border-color:var(--line)">
             <div class="text-[12.5px]" style="color:var(--text-sub)">${esc(p.bio || '')}</div>
             <div class="text-[11px] mt-1.5" style="color:var(--text-dim)">朋友圈共 ${mine.length} 条动态</div>
           </div>
 
-          <!-- 微信按日期时间轴 -->
           <div class="pt-3">
             ${groups.length ? groups.map(g => `
               <div class="album-day-row">
@@ -2551,7 +2540,7 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       toast(`${ST.friend.name} 发了一条新朋友圈 ✦`);
     }
 
-    /* ---------- 3. TA 的提醒（严格复刻图 6：待发送 + 周期循环 + 发送记录） ---------- */
+    /* ---------- 3. TA 的提醒 ---------- */
     const WEEK_CN = ['日', '一', '二', '三', '四', '五', '六'];
     function formatNextTrigger(rem) {
       if (!rem.time) return '';
@@ -2577,7 +2566,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
           </div>
         </header>
         <div class="flex-1 min-h-0 overflow-y-auto no-sb p-3.5 flex flex-col gap-4">
-          <!-- 待发送区 -->
           <div class="flex flex-col gap-2">
             <div class="text-[12px] px-1" style="color:var(--text-sub)">待发送</div>
             ${ST.reminders.length ? ST.reminders.map(r => {
@@ -2604,7 +2592,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             }).join('') : `<div class="wx-card p-6 text-center text-[13px]" style="color:var(--text-dim)">暂无待发送提醒，点右上角「新建」让迟川准时叮嘱你</div>`}
           </div>
 
-          <!-- 发送记录区 -->
           <div class="flex flex-col gap-2">
             <div class="text-[12px] px-1" style="color:var(--text-sub)">发送记录</div>
             ${ST.reminderLogs.length ? ST.reminderLogs.slice(0, 12).map(l => `
@@ -2692,7 +2679,7 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       if (RT.tab === 'reminders') renderRemindersTab();
     }
 
-    /* ---------- 4. 「我」页（我的人设 / 世界书 / 好友配置 / API / 外观 / 备份） ---------- */
+    /* ---------- 4. 「我」页 ---------- */
     function renderMeTab() {
       $('mainView').innerHTML = `
         <header class="wx-hd">
@@ -2757,7 +2744,7 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
     }
 
     /* =========================================================================
-       七、全屏微信聊天页（支持 迟川 / 御园群聊 / 陈序哥哥 / 林家豪 / 莉莉 / 乔尼）
+       七、全屏微信聊天页
        ========================================================================= */
     function openChat(chatId = 'chichuan') {
       SFX.tap();
@@ -2895,7 +2882,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             ${listHTML}
           </div>
 
-          <!-- 复刻图 1 右下角悬浮「↓ 回到最新消息」 -->
           <button type="button" id="jumpLatestBtn" class="jump-latest ${RT.showJumpLatest ? '' : 'hidden'}">↓ 回到最新消息</button>
 
           ${RT.batchMode ? renderBatchBar() : `
@@ -3064,12 +3050,10 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         return;
       }
 
-      // 点击聊天内任意头像查看 TA 的微信个人朋友圈
       root.querySelectorAll('[data-open-profile]').forEach(el => {
         el.onclick = e => { e.stopPropagation(); openPersonalProfile(el.dataset.openProfile); };
       });
 
-      // 语音条原地展开/收起（零重绘零闪烁）
       root.querySelectorAll('[data-vc]').forEach(btn => {
         btn.onclick = () => {
           SFX.soft();
@@ -3127,14 +3111,13 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
           }
         };
         $('chatInp').onfocus = () => { if (RT.drawer) { RT.drawer = null; renderChat(true); setTimeout(() => $('chatInp')?.focus(), 20); } };
+        $('chatInp').onblur = () => { setTimeout(syncHeight, 60); };
       }
       if ($('chatForm')) $('chatForm').onsubmit = e => { e.preventDefault(); sendFromInput(); };
       if ($('btnSendText')) $('btnSendText').onclick = sendFromInput;
 
-      // 绑定「按住 说话」全屏波纹录音交互（复刻图 3）
       if ($('btnHoldTalk')) bindHoldToTalk($('btnHoldTalk'));
 
-      // 抽屉事件
       if (RT.drawer === 'plus') {
         $('paPhoto').onclick = () => pickImg('chatPhoto');
         $('paSelfie').onclick = () => { RT.drawer = null; sendUserMessage({ type: 'text', text: sess.kind === 'dad' ? '爸爸在干嘛呢，给我拍一张自拍看看～' : '在干嘛呢，拍张照片发来看看～' }); };
@@ -3262,7 +3245,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
 
       const latestText = msgToPromptText(msg);
 
-      /* 分支 A：群聊（如 御园）多人接力回复 */
       if (sess.kind === 'group') {
         let groupReplies = null;
         if (isApiReady()) {
@@ -3301,7 +3283,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         return;
       }
 
-      /* 分支 B：其他联系人 1v1（陈序哥哥 / 林家豪 / 莉莉 / 乔尼） */
       if (sess.kind === 'contact') {
         let res = null;
         if (isApiReady()) {
@@ -3332,7 +3313,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         return;
       }
 
-      /* 分支 C：迟川主线（完整语音 + 自拍 + 贴纸 + 长期记忆） */
       let res = null;
       if (isApiReady()) {
         try {
@@ -3421,7 +3401,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       list.forEach((it, i) => setTimeout(() => pushIncomingToChat('chichuan', it), 450 + i * 950));
     }
 
-    /* ---------- 复刻图 3：原生微信「按住 说话」波纹录音 + 取消 / 转文字 ---------- */
     function bindHoldToTalk(btn) {
       const overlay = $('voiceOverlay');
 
@@ -3463,7 +3442,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         updateOverlay();
         RT.recTimerId = setInterval(updateOverlay, 350);
 
-        // 尝试开启浏览器原生语音转文字（iOS Safari / Chrome 若有权限直接实时转写）
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (SR) {
           try {
@@ -3507,7 +3485,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
         const sec = Math.max(1, Math.min(60, Math.round((Date.now() - RT.recStartTs) / 1000)));
         if (RT.recMode === 'cancel') return toast('已取消语音发送');
 
-        // 如果系统识别到了话且直接松开发送，立即发出；否则或滑到「转文字」时，弹出精致的语音确认/情绪选择弹窗（100% 兼容所有手机）
         if (RT.recMode === 'send' && RT.recSpeechText) {
           sendUserMessage({ type: 'voice', sec, text: RT.recSpeechText, tone: '自然' });
         } else {
@@ -3593,7 +3570,7 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
     }
 
     /* =========================================================================
-       八、三级全屏页：好友配置 8 宫格（复刻图 5）/ 我的人设（复刻图 4）/ 世界书
+       八、三级全屏页：好友配置 8 宫格 / 我的人设 / 世界书 / 群聊与联系人资料
        ========================================================================= */
     function openConfigLayer(view, subTab = 'schedule') {
       SFX.tap();
@@ -3619,7 +3596,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       else if (RT.configView === 'contact') renderContactConfigView();
     }
 
-    /* ---------- 群聊设置页（支持随时改「御园」群名 + 点成员头像看 TA 的朋友圈） ---------- */
     function renderGroupConfigView() {
       const sess = getChatSession(RT.activeChatId);
       if (sess.kind !== 'group') return closeConfigLayer();
@@ -3633,7 +3609,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
           <div></div>
         </header>
         <div class="flex-1 min-h-0 overflow-y-auto no-sb p-3.5 flex flex-col gap-3.5">
-          <!-- 群成员网格（点头像直接看 TA 的微信朋友圈） -->
           <div class="wx-card p-4">
             <div class="grid grid-cols-4 gap-3">
               ${mems.map(mid => {
@@ -3648,7 +3623,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
             <div class="text-[11px] text-center mt-3" style="color:var(--text-dim)">轻触群成员头像可查看 TA 的朋友圈主页</div>
           </div>
 
-          <!-- 修改群聊名称 & 群公告 -->
           <div class="wx-card divide-y overflow-hidden" style="border-color:var(--line)">
             <button type="button" id="gEditNameBtn" class="w-full px-4 py-3.5 flex items-center justify-between text-left">
               <span class="text-[14.5px]">群聊名称</span>
@@ -3674,7 +3648,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       };
     }
 
-    /* ---------- 好友资料与人设编辑页（陈序哥哥 / 林家豪 / 莉莉 / 乔尼） ---------- */
     function renderContactConfigView() {
       const sess = getChatSession(RT.activeChatId);
       if (sess.kind !== 'contact') return closeConfigLayer();
@@ -3720,7 +3693,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       };
     }
 
-    /* ---------- 严格复刻图 5：好友配置 8 宫格 ---------- */
     function renderFriendConfigView() {
       const tiles = [
         ['basic', 'me', '基础配置'],
@@ -3757,7 +3729,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
               <input id="fcCity" class="wx-inp w-32 py-1 text-[13px] text-right" value="${esc(ST.friend.city || '上海')}" />
             </div>
 
-            <!-- 「此刻的生活」白底信息卡（严格复刻图 5） -->
             <div class="rounded-xl p-3.5 flex flex-col gap-3" style="background:var(--bg-page)">
               <div class="flex items-center justify-between">
                 <span class="text-[12px] font-semibold" style="color:var(--text-sub)">此刻的生活</span>
@@ -3901,7 +3872,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
           <div></div>
         </header>
         <div class="flex-1 min-h-0 overflow-y-auto no-sb p-3.5 flex flex-col gap-3.5">
-          <!-- 复刻图 5 的 2×4 八宫格导航 -->
           <div class="cfg-grid-8">
             ${tiles.map(([id, ic, lbl]) => `
               <button type="button" class="cfg-tile ${tab === id ? 'on' : ''}" data-ftab="${id}">
@@ -3959,7 +3929,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       };
     }
 
-    /* ---------- 严格复刻图 4：「我的人设」多份管理与搜索 ---------- */
     function renderPersonasView() {
       const q = (RT.personaSearch || '').trim();
       const filtered = ST.personas.filter(p => !q || p.name.includes(q) || p.content.includes(q));
@@ -4035,7 +4004,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       };
     }
 
-    /* ---------- 世界书管理页 ---------- */
     function renderWorldbookView() {
       $('configLayer').innerHTML = `
         <header class="wx-hd">
@@ -4327,7 +4295,6 @@ ${memStr ? `\n【长期记忆】\n${memStr}` : ''}
       r.readAsText(f, 'utf-8');
     };
 
-    /* 定时提醒后台巡检（每 20 秒核对一次，到点自动由迟川发进微信聊天） */
     function checkScheduledReminders() {
       const now = new Date();
       const curHM = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
