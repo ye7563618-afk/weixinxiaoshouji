@@ -6426,5 +6426,170 @@ ${SMART_REALTIME_RULES}
   if (RT.chatOpen) setTimeout(refreshHeaderSub, 40);
 })();
 </script>
+<script>
+(function () {
+  if (window.__WX_V2_BACKUP_FIX_V1) return;
+  window.__WX_V2_BACKUP_FIX_V1 = true;
+
+  function makeExportObj(stripBigMedia) {
+    const clean = JSON.parse(JSON.stringify(ST));
+    if (clean.api) {
+      clean.api.geminiKey = '';
+      clean.api.openaiKey = '';
+    }
+    if (stripBigMedia) {
+      clean.chatMedia = {};
+      if (clean.theme) {
+        clean.theme.chatBg = '';
+        clean.theme.momentsCover = '';
+        clean.theme.profileCovers = {};
+      }
+    }
+    return clean;
+  }
+
+  function copyTextSafe(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try { document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+
+  // 1. 修复并升级「数据导出与导入 (.json)」弹窗
+  window.openBackupModal = function () {
+    SFX.tap();
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <strong class="text-[15px]">数据导出与导入 (.json)</strong>
+          <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">关闭</button>
+        </div>
+        <div class="text-[12px] leading-relaxed" style="color:var(--text-sub)">
+          支持导出当前完整存档（聊天记录、联系人、御园群、人设、世界书、朋友圈、头像，自动隐藏 API 密钥），也兼容直接导入旧版小手机导出的 .json 备份。
+        </div>
+        <button type="button" id="bkExpFixed" class="wx-btn-green">导出完整备份文件 (.json)</button>
+        <button type="button" id="bkImpFixed" class="wx-btn-soft">从文件导入备份 (.json)</button>
+        <button type="button" id="bkCodeFixed" class="wx-btn-soft text-[12px]" style="color:var(--text-sub)">备用：复制 / 粘贴文字备份码</button>
+      </div>`);
+
+    $('bkExpFixed').onclick = async () => {
+      try {
+        const clean = makeExportObj(false);
+        const name = `迟川微信存档_${new Date().toISOString().slice(0, 10)}.json`;
+        const text = JSON.stringify(clean, null, 2);
+        const blob = new Blob([text], { type: 'application/json' });
+        try {
+          const f = new File([blob], name, { type: 'application/json' });
+          if (navigator.canShare && navigator.canShare({ files: [f] })) {
+            await navigator.share({ files: [f], title: name });
+            toast('已调起保存菜单，点「存储到“文件”」即可 ✦');
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+        const u = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 1500);
+        toast('已开始导出 .json 备份文件 ✦');
+      } catch (err) {
+        toast('导出失败：' + (err?.message || '请改用下方文字备份码'));
+      }
+    };
+
+    $('bkImpFixed').onclick = () => {
+      SFX.tap();
+      const picker = $('jsonPicker');
+      if (!picker) return toast('未找到文件选择器');
+      picker.value = '';
+      picker.click();
+    };
+
+    $('bkCodeFixed').onclick = () => {
+      SFX.tap();
+      const code = JSON.stringify(makeExportObj(true));
+      openModal(`
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <strong class="text-[15px]">复制 / 粘贴文字备份码</strong>
+            <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">关闭</button>
+          </div>
+          <button type="button" id="bkCopyNow" class="wx-btn-green">一键复制当前存档码</button>
+          <textarea id="bkPasteBox" rows="4" class="wx-inp text-[12px]" placeholder="需要恢复时，在此粘贴备份码或 .json 文本内容…"></textarea>
+          <button type="button" id="bkApplyNow" class="wx-btn-soft">立即恢复存档</button>
+        </div>`);
+
+      $('bkCopyNow').onclick = async () => {
+        await copyTextSafe(code);
+        SFX.soft();
+        toast('已复制存档码，可粘贴进备忘录保存 ✦');
+      };
+      $('bkApplyNow').onclick = () => {
+        const raw = ($('bkPasteBox')?.value || '').trim();
+        if (!raw) return toast('请先粘贴备份码');
+        try {
+          importJsonFile(raw);
+        } catch (err) {
+          toast('恢复失败：' + (err?.message || '格式不正确'));
+        }
+      };
+    };
+  };
+
+  // 2. 在「我」页面重新绑定备份按钮，并新增「🔄 强制刷新到最新版本」
+  const _origRenderMeTab = window.renderMeTab;
+  window.renderMeTab = function () {
+    _origRenderMeTab();
+    const bkBtn = $('meBackup');
+    if (bkBtn) {
+      bkBtn.onclick = window.openBackupModal;
+      const card = bkBtn.parentElement;
+      if (card && !document.getElementById('meForceRefresh')) {
+        const refBtn = document.createElement('button');
+        refBtn.id = 'meForceRefresh';
+        refBtn.type = 'button';
+        refBtn.className = 'w-full px-4 py-3.5 flex items-center justify-between text-left';
+        refBtn.innerHTML = `
+          <div>
+            <div class="text-[15px]">🔄 强制刷新到最新版本</div>
+            <div class="text-[11.5px] mt-0.5" style="color:var(--text-sub)">不删桌面图标、不丢聊天记录，立即破除苹果缓存</div>
+          </div>
+          <span style="color:var(--text-dim)">›</span>`;
+        refBtn.onclick = () => {
+          SFX.tap();
+          saveST();
+          toast('正在拉取最新版本…');
+          setTimeout(() => {
+            const cleanUrl = location.origin + location.pathname + '?v=' + Date.now();
+            location.replace(cleanUrl);
+          }, 320);
+        };
+        card.appendChild(refBtn);
+      }
+    }
+  };
+
+  if (RT.tab === 'me' && !RT.chatOpen) {
+    window.renderMeTab();
+  }
+})();
+</script>
 </body>
 </html>
