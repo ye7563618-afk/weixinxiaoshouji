@@ -8404,5 +8404,177 @@ ${SMART_REALTIME_RULES}
   }
 })();
 </script>
+<script>
+(function () {
+  if (window.__WX_V2_PAT_MEMORY_COHERENCE_V1) return;
+  window.__WX_V2_PAT_MEMORY_COHERENCE_V1 = true;
+
+  const COHERENCE_RULES = `
+【逻辑连贯与常识防犯傻铁律】
+1. 微信里的“拍一拍”只是双击头像弹出的趣味文字特效，对方人并不在你身边或会议室里！顺着文案幽默接梗即可，绝不要当成真人现场动作，更不要胡编“刚进会议室被抓现行”。
+2. 严格记住上面刚聊过的每一句话和拍一拍记录，前后状态必须完全一致（前面说刚开完会，后面就绝不能说正在开会或刚进会议室）。
+3. 严禁动不动冒出“回去领罚”之类莫名其妙的霸总土味套话；迟川是新岚能源董事长，处理能源项目与公司管理，平时不是炒股“盯盘”的。`;
+
+  function fmtStamp(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), n = new Date();
+    const sod = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((sod(n) - sod(d)) / 86400000);
+    const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (diff === 0) return `今天 ${hm}`;
+    if (diff === 1) return `昨天 ${hm}`;
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+  }
+
+  function fmtGap(ms) {
+    const mins = Math.max(1, Math.round(ms / 60000));
+    if (mins < 60) return `${mins}分钟`;
+    const hrs = Math.floor(mins / 60);
+    return hrs < 24 ? `${hrs}小时` : `${Math.floor(hrs / 24)}天多`;
+  }
+
+  // 修复版切场器：保留 type === 'pat' 的拍一拍记录，绝不再让 AI 下一句失忆！
+  function splitFreshKeepPat(msgs) {
+    const valid = (msgs || []).filter(m => m && (m.side !== 'sys' || m.type === 'pat'));
+    if (!valid.length) return { current: [], stale: [], gapMs: 0, crossedDay: false };
+
+    const GAP_MS = 90 * 60 * 1000;
+    const sameDay = (a, b) => {
+      const da = new Date(a), db = new Date(b);
+      return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+    };
+
+    let cutIdx = 0, gapMs = 0, crossedDay = false;
+    for (let i = valid.length - 1; i > 0; i--) {
+      const curTs = valid[i].ts || Date.now();
+      const prevTs = valid[i - 1].ts || curTs;
+      const diff = curTs - prevTs;
+      const diffDay = !sameDay(prevTs, curTs);
+      if (diff >= GAP_MS || (diffDay && diff >= 30 * 60 * 1000)) {
+        cutIdx = i;
+        gapMs = diff;
+        crossedDay = diffDay;
+        break;
+      }
+    }
+    return {
+      current: valid.slice(cutIdx).slice(-14),
+      stale: valid.slice(Math.max(0, cutIdx - 3), cutIdx),
+      gapMs,
+      crossedDay
+    };
+  }
+
+  function formatGroupLine(m) {
+    const stamp = fmtStamp(m.ts);
+    if (m.type === 'pat') {
+      return `[${stamp}] （微信拍一拍特效：${m.text || ''}）`;
+    }
+    if (m.side === 'me') {
+      return `[${stamp}] ${ST.user.name}: ${msgToPromptText(m)}`;
+    }
+    const who = m.senderId === 'chichuan'
+      ? `${ST.friend.name}(迟川)`
+      : (m.senderName || getPersonInfo(m.senderId).name);
+    return `[${stamp}] ${who}: ${msgToPromptText(m)}`;
+  }
+
+  // 1. 修复私聊多轮构造器：同样保留拍一拍上下文
+  window.buildMultiTurns = function (latestText, msgsOverride = null) {
+    const msgs = msgsOverride || ST.msgs;
+    const { current, stale, gapMs, crossedDay } = splitFreshKeepPat(msgs);
+    const d = new Date();
+    const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const turns = [];
+
+    const push = (role, txt) => {
+      const t = String(txt || '').trim();
+      if (!t) return;
+      if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].text += '\n' + t;
+      else turns.push({ role, text: t });
+    };
+
+    if (gapMs > 0) {
+      let notice = `【时段切换：距上次聊天已过${fmtGap(gapMs)}${crossedDay ? '（已跨天）' : ''}，现在是新时段 ${fmtStamp(Date.now())}，旧场景已结束。】`;
+      if (/昨天|昨晚|上次|之前/.test(latestText || '') && stale.length) {
+        const brief = stale.slice(-2).map(m => `${m.side === 'me' ? ST.user.name : '你'}: ${msgToPromptText(m).slice(0, 28)}`).join('；');
+        notice += `（较早回忆：${brief}）`;
+      }
+      push('user', notice);
+    }
+
+    let lastTs = 0;
+    current.forEach(m => {
+      const ts = m.ts || Date.now();
+      const stamp = (!lastTs || ts - lastTs > 10 * 60 * 1000) ? `[${fmtStamp(ts)}] ` : '';
+      lastTs = ts;
+      if (m.type === 'pat') {
+        push('user', `${stamp}（微信拍一拍特效：${m.text || ''}）`);
+      } else {
+        push(m.side === 'me' ? 'user' : 'model', `${stamp}${msgToPromptText(m)}`);
+      }
+    });
+
+    if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', text: `[${hm}] （开启聊天）` });
+    if (turns[turns.length - 1].role !== 'user') push('user', `[${hm}] ${latestText || '在吗'}`);
+    return turns;
+  };
+
+  // 2. 拦截 callAPI：补齐拍一拍前文上下文 + 把群聊拍一拍重新注入记忆 + 防胡编纠偏
+  const _prevCallAPI = window.callAPI;
+  if (typeof _prevCallAPI === 'function') {
+    window.callAPI = async function (rawOpts) {
+      const opts = { ...(rawOpts || {}) };
+
+      // 情况 A：拍一拍触发的回应（补上最近 6 条上下文 + 明确拍一拍只是微信线上特效）
+      if (typeof opts.userPrompt === 'string' && (opts.userPrompt.includes('触发拍一拍') || opts.userPrompt.includes('拍了拍自己'))) {
+        let sess = getChatSession(RT.activeChatId);
+        const gm = opts.userPrompt.match(/「([^」]+)」群里/);
+        if (gm) {
+          const hit = (ST.groups || []).find(g => g.name === gm[1]);
+          if (hit) sess = { kind: 'group', id: hit.id, name: hit.name, msgs: hit.msgs, obj: hit };
+        }
+        const recent = splitFreshKeepPat(sess.msgs).current.slice(-6);
+        const recentStr = recent.map(m => sess.kind === 'group'
+          ? formatGroupLine(m)
+          : `[${fmtStamp(m.ts)}] ${m.type === 'pat' ? `（微信拍一拍特效：${m.text}）` : `${m.side === 'me' ? ST.user.name : sess.name}: ${msgToPromptText(m)}`}`
+        ).join('\n');
+
+        opts.userPrompt = `${recentStr ? `【刚刚的聊天上下文（务必与你刚才说的状态保持一致，绝不自相矛盾！）】\n${recentStr}\n\n` : ''}${opts.userPrompt}\n${COHERENCE_RULES}`;
+        opts.temperature = 0.65;
+      }
+
+      // 情况 B：群聊回复（把被旧代码过滤掉的拍一拍记录全部加回对话记忆，并统一迟川改名后的身份）
+      else if (typeof opts.userPrompt === 'string' && opts.userPrompt.includes('【本时段群聊记录')) {
+        let sess = getChatSession(RT.activeChatId);
+        const gm = typeof opts.systemPrompt === 'string' && opts.systemPrompt.match(/微信群「([^」]+)」/);
+        if (gm) {
+          const hit = (ST.groups || []).find(g => g.name === gm[1]);
+          if (hit) sess = { kind: 'group', id: hit.id, name: hit.name, msgs: hit.msgs, obj: hit };
+        }
+        const fresh = splitFreshKeepPat(sess.msgs).current;
+        if (fresh.length) {
+          const fixedLines = fresh.map(formatGroupLine).join('\n');
+          opts.userPrompt = opts.userPrompt.replace(
+            /(【本时段群聊记录（当前时间[^】]*）】\n)([\s\S]*?)(\n\n请只让【)/,
+            `$1${fixedLines}$3`
+          );
+        }
+        if (typeof opts.systemPrompt === 'string' && !opts.systemPrompt.includes('逻辑连贯与常识防犯傻铁律')) {
+          opts.systemPrompt += `\n${COHERENCE_RULES}\n（注：群里「迟川」与「${ST.friend.name}」是同一个人。）`;
+        }
+        opts.temperature = 0.66;
+      }
+
+      // 情况 C：私聊补充连贯性规则
+      else if (Array.isArray(opts.turns) && typeof opts.systemPrompt === 'string' && !opts.systemPrompt.includes('逻辑连贯与常识防犯傻铁律')) {
+        opts.systemPrompt += `\n${COHERENCE_RULES}`;
+      }
+
+      return _prevCallAPI.call(this, opts);
+    };
+  }
+})();
+</script>
 </body>
 </html>
