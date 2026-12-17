@@ -8345,14 +8345,64 @@ ${SMART_REALTIME_RULES}
 })();
 </script>
 <style>
-  /* 消除苹果桌面模式下重复叠加的顶部状态栏留白，还原原生微信 44px 顶栏比例 */
+  /* 1. 消除重复叠加的顶部安全区，并将顶栏收紧贴近灵动岛 */
   :root {
     --sat: 0px !important;
   }
   .wx-hd {
-    padding: 8px 14px 8px !important;
-    min-height: 44px;
+    padding: 2px 14px 8px !important;
+    min-height: 36px;
+  }
+
+  /* 2. 彻底修复「我」页 / 提醒页 / 好友配置页卡片被压扁裁切、无法上下滑动的问题 */
+  .wx-card,
+  .cfg-grid-8,
+  #mainView .overflow-y-auto > *,
+  #configLayer .overflow-y-auto > * {
+    flex-shrink: 0 !important;
+  }
+  #mainView > .overflow-y-auto,
+  #configLayer > .overflow-y-auto {
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 28px !important;
   }
 </style>
+<script>
+(function () {
+  if (window.__WX_V2_SCROLL_AND_TOP_FIX) return;
+  window.__WX_V2_SCROLL_AND_TOP_FIX = true;
+
+  // 在「我」页面顶栏右上角常驻一个「🔄 刷新」键，不用往下滑也能随时强制更新
+  const _prevRenderMe = window.renderMeTab;
+  if (typeof _prevRenderMe === 'function') {
+    window.renderMeTab = function () {
+      _prevRenderMe();
+      const hdRight = $('mainView')?.querySelector('.wx-hd > div:last-child');
+      if (hdRight && !document.getElementById('meTopRefreshBtn')) {
+        hdRight.className = 'flex justify-end';
+        const btn = document.createElement('button');
+        btn.id = 'meTopRefreshBtn';
+        btn.type = 'button';
+        btn.className = 'text-[12.5px] font-medium px-1.5 py-0.5';
+        btn.style.color = 'var(--wx-blue)';
+        btn.textContent = '🔄 刷新';
+        btn.onclick = () => {
+          SFX.tap();
+          saveST();
+          toast('正在拉取最新版本…');
+          setTimeout(() => {
+            location.replace(location.origin + location.pathname + '?v=' + Date.now());
+          }, 260);
+        };
+        hdRight.appendChild(btn);
+      }
+    };
+  }
+
+  if (RT.tab === 'me' && !RT.chatOpen && typeof window.renderMeTab === 'function') {
+    window.renderMeTab();
+  }
+})();
+</script>
 </body>
 </html>
