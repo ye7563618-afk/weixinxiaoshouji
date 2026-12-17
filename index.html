@@ -8576,5 +8576,524 @@ ${SMART_REALTIME_RULES}
   }
 })();
 </script>
+<style>
+  /* 群聊左下角小巧「让他们接着聊」吃瓜胶囊（避开右侧回到最新消息键） */
+  .wx-banter-pill {
+    position: absolute;
+    left: 12px;
+    bottom: 68px;
+    z-index: 8;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--bg-card);
+    color: var(--wx-blue);
+    font-size: 11.5px;
+    font-weight: 500;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.1);
+    border: 0.5px solid var(--line);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    opacity: 0.94;
+  }
+  .wx-banter-pill:active { transform: scale(0.95); }
+</style>
+<script>
+(function () {
+  if (window.__WX_V2_GROUP_BANTER_V1) return;
+  window.__WX_V2_GROUP_BANTER_V1 = true;
+
+  const WEEK_DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const RECALL_OLD_RE = /昨天|昨晚|前天|上次|之前|那次|还记得/;
+
+  const _debTimers = Object.create(null);    // chatId -> debounce timeout
+  const _deliverTimers = Object.create(null);// chatId -> array of timeouts
+  const _pendingVis = Object.create(null);   // chatId -> visionUrl
+  const _typingSub = Object.create(null);    // chatId -> "XXX 正在输入…"
+  const _busyLock = Object.create(null);     // chatId -> boolean
+  const _patEchoCd = Object.create(null);    // chatId -> timestamp
+
+  /* =========================================================================
+     一、实时时间、在线状态与保留拍一拍的空白切场工具
+     ========================================================================= */
+  function getClock() {
+    const d = new Date();
+    const h = d.getHours(), m = d.getMinutes(), dow = d.getDay();
+    const isWeekday = dow >= 1 && dow <= 5;
+    let period = '晚上';
+    if (h < 6) period = '凌晨';
+    else if (h < 9) period = '清晨';
+    else if (h < 11 || (h === 11 && m < 30)) period = '上午';
+    else if (h < 13 || (h === 13 && m < 30)) period = '中午';
+    else if (h < 17 || (h === 17 && m < 30)) period = '下午';
+    else if (h < 20) period = '傍晚';
+    return {
+      hour: h, min: m, dow, isWeekday, period,
+      hm: `${pad2(h)}:${pad2(m)}`,
+      fullCN: `${d.getMonth() + 1}月${d.getDate()}日 ${WEEK_DAYS[dow]} ${pad2(h)}:${pad2(m)}（${period}）`
+    };
+  }
+
+  function getMemberCtx(id) {
+    const c = getClock();
+    const h = c.hour, wd = c.isWeekday;
+    if (id === 'chichuan') {
+      if (wd && ((h >= 9 && h < 12) || (h >= 14 && h < 18))) {
+        return { state: 'busy', where: '新岚能源办公室（工作日处理公司事务中，不在御园）', freeWeight: 0.65 };
+      }
+      if (h >= 1 && h < 7) return { state: 'sleep', where: '上海御园家中（深夜休息时段）', freeWeight: 0.35 };
+      return { state: 'free', where: '上海御园家中（已下班居家）', freeWeight: 0.92 };
+    }
+    if (id === 'chenxu') {
+      if (wd && ((h >= 9 && h < 12) || (h >= 14 && h < 18))) {
+        return { state: 'busy', where: '陆家嘴写字楼/见客户间隙摸鱼刷群', freeWeight: 0.55 };
+      }
+      if (h >= 1 && h < 8) return { state: 'sleep', where: '自己公寓睡觉', freeWeight: 0.18 };
+      return { state: 'free', where: '自己公寓或外面小酌（下班空闲）', freeWeight: 0.9 };
+    }
+    // linjiahao
+    if (wd && ((h >= 9 && h < 12) || (h >= 13 && h < 18))) {
+      return { state: 'busy', where: '科技公司工位实习摸鱼刷群', freeWeight: 0.62 };
+    }
+    if (h >= 1 && h < 8) return { state: 'sleep', where: '自己租住公寓睡觉', freeWeight: 0.18 };
+    return { state: 'free', where: '刚下班路上或自己公寓（空闲）', freeWeight: 0.95 };
+  }
+
+  function fmtStamp(ts) {
+    if (!ts) return '';
+    const d = new Date(ts), n = new Date();
+    const sod = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((sod(n) - sod(d)) / 86400000);
+    const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (diff === 0) return `今天 ${hm}`;
+    if (diff === 1) return `昨天 ${hm}`;
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+  }
+
+  function splitFreshKeepPat(msgs) {
+    const valid = (msgs || []).filter(m => m && (m.side !== 'sys' || m.type === 'pat'));
+    if (!valid.length) return { current: [], stale: [], gapMs: 0, crossedDay: false };
+    const GAP_MS = 90 * 60 * 1000;
+    const sameDay = (a, b) => {
+      const da = new Date(a), db = new Date(b);
+      return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+    };
+    let cutIdx = 0, gapMs = 0, crossedDay = false;
+    for (let i = valid.length - 1; i > 0; i--) {
+      const curTs = valid[i].ts || Date.now();
+      const prevTs = valid[i - 1].ts || curTs;
+      const diff = curTs - prevTs;
+      const diffDay = !sameDay(prevTs, curTs);
+      if (diff >= GAP_MS || (diffDay && diff >= 30 * 60 * 1000)) {
+        cutIdx = i; gapMs = diff; crossedDay = diffDay; break;
+      }
+    }
+    return {
+      current: valid.slice(cutIdx).slice(-14),
+      stale: valid.slice(Math.max(0, cutIdx - 3), cutIdx),
+      gapMs,
+      crossedDay
+    };
+  }
+
+  function formatGroupLine(m) {
+    const stamp = fmtStamp(m.ts);
+    if (m.type === 'pat') return `[${stamp}] （微信拍一拍特效：${m.text || ''}）`;
+    if (m.side === 'me') return `[${stamp}] ${ST.user.name}: ${msgToPromptText(m)}`;
+    const who = m.senderId === 'chichuan'
+      ? `${ST.friend.name}(迟川)`
+      : (m.senderName || getPersonInfo(m.senderId).name);
+    return `[${stamp}] ${who}: ${msgToPromptText(m)}`;
+  }
+
+  function mapSenderId(raw, fallbackList) {
+    const s = String(raw || '').trim();
+    if (/陈序|chenxu|序哥|陈哥/i.test(s)) return 'chenxu';
+    if (/家豪|linjiahao/i.test(s)) return 'linjiahao';
+    if (/迟川|chichuan|cyrus|爸爸/i.test(s)) return 'chichuan';
+    return fallbackList[0] || 'chichuan';
+  }
+
+  /* =========================================================================
+     二、挑选群聊互动阵容（支持点名主答 + 旁人自然接茬互怼）
+     ========================================================================= */
+  function pickBanterCast(latestText, lastSenderId, mode) {
+    const all = ['chichuan', 'chenxu', 'linjiahao'];
+    const realistic = !(ST.proactive && ST.proactive.realisticMode === false);
+
+    // 找出本轮被点名或被调侃的对象
+    const mentioned = [];
+    if (/迟川|爸爸|老迟|迟总|cyrus/i.test(latestText)) mentioned.push('chichuan');
+    if (/陈序|陈哥|序哥/.test(latestText)) mentioned.push('chenxu');
+    if (/家豪|林家豪|实习生|亲哥/.test(latestText)) mentioned.push('linjiahao');
+
+    const awake = all.filter(id => !realistic || getMemberCtx(id).state !== 'sleep');
+    const freeOnes = all.filter(id => getMemberCtx(id).state === 'free');
+    const pool = awake.length ? awake : all;
+
+    let leadId = '';
+    if (mode === 'continue') {
+      // 续聊模式：优先让刚才被点名/吐槽的人接话，绝不让刚说完的人自己自言自语
+      const targetOther = mentioned.find(id => id !== lastSenderId);
+      const others = pool.filter(id => id !== lastSenderId);
+      leadId = targetOther || (others.length ? others[Math.floor(Math.random() * others.length)] : 'chichuan');
+    } else {
+      leadId = mentioned[0] || pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    const cast = new Set([leadId]);
+    const rest = pool.filter(id => id !== leadId).sort((a, b) => getMemberCtx(b).freeWeight - getMemberCtx(a).freeWeight);
+
+    // 晚间/周末大家空闲时，自然拉 2~3 人一起互怼接话；工作日白天拉 2 人摸鱼接梗
+    const wantPeople = (!realistic || freeOnes.length >= 2)
+      ? (Math.random() < 0.45 ? 3 : 2)
+      : (Math.random() < 0.78 ? 2 : 1);
+
+    for (const id of rest) {
+      if (cast.size >= wantPeople) break;
+      if (mentioned.includes(id) || !realistic || Math.random() < getMemberCtx(id).freeWeight) {
+        cast.add(id);
+      }
+    }
+    // 如果续聊模式，至少保证有 2 个不同的人可以互相来回接话
+    if (cast.size < 2 && rest.length) cast.add(rest[0]);
+
+    const activeIds = Array.from(cast);
+    const turnCount = mode === 'continue'
+      ? (activeIds.length >= 2 ? (Math.random() < 0.55 ? 3 : 2) : 2)
+      : (activeIds.length >= 2 ? (Math.random() < 0.45 ? 3 : 2) : 1);
+
+    return { activeIds, leadId, turnCount };
+  }
+
+  function buildBanterPrompt(group, activeIds, leadId, turnCount, mode) {
+    const clock = getClock();
+    const specs = {
+      chichuan: `- senderId="chichuan"（迟川，群备注「${ST.friend.name}」，39岁新岚能源董事长，迟琰恋人，绝不戴眼镜）｜此刻位置：${getMemberCtx('chichuan').where}｜口吻：话少沉稳、淡淡护短或冷不丁补一刀；叫迟琰「${ST.friend.callMe || '宝宝'}/琰琰」，叫陈序「陈序」，叫林家豪「家豪」。`,
+      chenxu: `- senderId="chenxu"（陈序哥哥，39岁，迟川二十年损友、独立战略顾问兼娘家人）｜此刻位置：${getMemberCtx('chenxu').where}｜口吻：嘴贫毒舌、极爱拆家豪或老迟的台，又最护短；叫迟琰「小琰/琰琰」，叫迟川「老迟」，叫林家豪「家豪」。`,
+      linjiahao: `- senderId="linjiahao"（林家豪，21岁半，迟琰亲哥，大厂实习生）｜此刻位置：${getMemberCtx('linjiahao').where}｜口吻：清爽元气大男生、被陈哥拆台会跳脚反驳、被迟叔叔盯会立刻老实；叫迟琰「琰琰/妹妹」，必须叫迟川「迟叔叔」、陈序「陈哥」。`
+    };
+    const absent = ['chichuan', 'chenxu', 'linjiahao'].filter(id => !activeIds.includes(id));
+    const absentNames = absent.map(id => getPersonInfo(id).name).join('、');
+    const leadName = leadId === 'chichuan' ? `${ST.friend.name}(迟川)` : getPersonInfo(leadId).name;
+
+    const statusLine = ST.userStatus && ST.userStatus.text
+      ? `\n【迟琰此刻挂的微信状态】${ST.userStatus.emoji || ''} ${ST.userStatus.text}`
+      : '';
+    const perfLine = ST.perfScore
+      ? `\n【迟川绩效本实时参考】当前 ${ST.perfScore.score} 分，门禁晚 ${ST.perfScore.curfew}（没聊到别硬提）。`
+      : '';
+
+    const taskRule = mode === 'continue'
+      ? `【本次任务：群友自主接话互怼】${ST.user.name} 正在屏幕前安静看你们聊天，请让「${leadName}」紧接上一条消息先开口（比如被吐槽就回嘴、顺着话茬接梗），再由本轮在场成员互相你来我往自然聊 **${turnCount} 条气泡**！重点是他们彼此之间接话、斗嘴、拆台或护短，不需要每句都只对着 ${ST.user.name} 汇报。`
+      : `【本次任务：真实群聊互动接话】先让「${leadName}」自然回应 ${ST.user.name} 刚发的消息，紧接着让在场的其他成员**顺着上一句互相接茬、调侃、拆台或补刀**，一共生成 **${turnCount} 条**有来有回的群聊气泡（允许同一人在被拆台后再回嘴 1 句，例如 A回迟琰 → B调侃A → A反驳B 或 C补刀）！`;
+
+    return `你正在模拟上海亲友微信群「${group.name}」极其真实、有活人感的日常群聊。
+【此刻真实时间】现在是 ${clock.fullCN}！
+【本轮在看手机的群成员（严格遵守各自此刻的真实物理位置！）】
+${activeIds.map(id => specs[id]).join('\n')}
+${absentNames ? `【暂时没看手机的成员】${absentNames}（本轮不要让 TA 发言）。` : ''}${statusLine}${perfLine}
+
+${taskRule}
+
+【活人感与防犯傻铁律】
+1. 必须**真正互相接话**：第 2、3 条消息要直接承接前一条群友刚说的话（像真实亲友群里拌嘴、补刀、起哄、维护妹妹），绝不要三个人各说各的排比句！
+2. 每条气泡必须简短口语化（6~26字最佳），松弛自然，绝不写长段落、绝不用单引号造词、绝不强行背“温牛奶/牛肋条/供应链/绩效”等旧设定词。
+3. 严禁前言不搭后语：微信里的“拍一拍”只是手机文字特效，不要当成真人现场动作；迟川不是炒股“盯盘”的，也绝不冒出“回去领罚”这种土味台词。
+4. 严禁代替用户 ${ST.user.name} 发言。
+5. 严格返回 JSON：{"groupMsgs":[{"senderId":"指定ID","text":"简短自然口语"}]}`;
+  }
+
+  /* =========================================================================
+     三、丝滑错峰吐字引擎（带“XXX 正在输入…”实时顶栏 + 随时可被用户打断）
+     ========================================================================= */
+  function cancelDeliver(chatId) {
+    if (Array.isArray(_deliverTimers[chatId])) {
+      _deliverTimers[chatId].forEach(t => clearTimeout(t));
+    }
+    _deliverTimers[chatId] = [];
+    if (_typingSub[chatId]) {
+      delete _typingSub[chatId];
+      syncBanterUI();
+    }
+  }
+
+  function syncBanterUI() {
+    if (!RT.chatOpen) return;
+    const chatId = RT.activeChatId;
+    const sess = getChatSession(chatId);
+
+    const subEl = document.getElementById('wxChatSubLine');
+    if (subEl && _typingSub[chatId]) {
+      subEl.textContent = _typingSub[chatId];
+    }
+
+    const stage = $('chatLayer')?.querySelector('.chat-stage');
+    if (!stage) return;
+    let pill = document.getElementById('wxBanterMoreBtn');
+
+    if (sess.kind !== 'group' || RT.batchMode || RT.drawer) {
+      if (pill) pill.remove();
+      return;
+    }
+
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = 'wxBanterMoreBtn';
+      pill.type = 'button';
+      pill.className = 'wx-banter-pill';
+      stage.appendChild(pill);
+    }
+
+    const isDelivering = !!(_busyLock[chatId] || _typingSub[chatId] || (_deliverTimers[chatId] && _deliverTimers[chatId].length));
+    pill.disabled = isDelivering;
+    pill.textContent = isDelivering ? '💬 群里热聊中…' : '💬 让他们接着聊';
+    pill.onclick = () => {
+      SFX.tap();
+      runGroupBanter(chatId, 'continue');
+    };
+  }
+
+  function deliverStaggered(chatId, replies) {
+    cancelDeliver(chatId);
+    const sess = getChatSession(chatId);
+    const timers = [];
+    _deliverTimers[chatId] = timers;
+
+    let elapsed = 420;
+    replies.forEach((item, idx) => {
+      const p = getPersonInfo(item.senderId);
+      if (idx > 0) {
+        const showTypingAt = Math.max(0, elapsed - Math.min(1800, 950 + item.text.length * 42));
+        timers.push(setTimeout(() => {
+          _typingSub[chatId] = `${p.name} 正在输入…`;
+          syncBanterUI();
+        }, showTypingAt));
+      }
+
+      const fireAt = elapsed;
+      timers.push(setTimeout(() => {
+        const isLast = idx === replies.length - 1;
+        if (isLast) {
+          delete _typingSub[chatId];
+          _deliverTimers[chatId] = [];
+        }
+        pushIncomingToChat(chatId, {
+          type: 'text',
+          senderId: p.id,
+          senderName: p.name,
+          text: item.text,
+          _fromBanter: true
+        });
+        syncBanterUI();
+      }, fireAt));
+
+      elapsed += 1950 + Math.min(2200, item.text.length * 68) + Math.floor(Math.random() * 650);
+    });
+  }
+
+  function buildOfflineBanter(activeIds, leadId, mode) {
+    const second = activeIds.find(id => id !== leadId) || 'chenxu';
+    const third = activeIds.find(id => id !== leadId && id !== second);
+    if (mode === 'continue') {
+      const seq = [
+        { senderId: leadId, text: leadId === 'linjiahao' ? '陈哥你别老当着妹妹面拆我台啊，我平时工作很认真的好不好！' : leadId === 'chenxu' ? '行行行，我可没冤枉谁，某人心里门儿清。' : '你们俩声音小点，别刷屏吵到她。' },
+        { senderId: second, text: second === 'chenxu' ? '认真摸鱼也算认真，这逻辑我给满分。' : second === 'chichuan' ? '行了，差不多得了。' : '哈哈不敢不敢，迟叔叔发话了我立刻闭嘴！' }
+      ];
+      return seq;
+    }
+    const out = [
+      { senderId: leadId, text: leadId === 'linjiahao' ? '我在我在！刚腾出手看一眼群，怎么啦妹妹？' : leadId === 'chenxu' ? '刚忙完一段就看见小琰冒泡了，今天心情不错？' : `刚看到消息，怎么了${ST.friend.callMe}？` },
+      { senderId: second, text: second === 'chenxu' ? '家豪你这秒回速度，实习摸鱼技术见长啊。' : second === 'linjiahao' ? '陈哥你咋也秒回呢，咱俩半斤八两哈哈！' : '你们俩倒是一个比一个闲。' }
+    ];
+    if (third && Math.random() < 0.5) {
+      out.push({ senderId: third, text: third === 'chichuan' ? '别理他们俩贫嘴。' : '哈哈哈哈被抓包了！' });
+    }
+    return out;
+  }
+
+  /* =========================================================================
+     四、核心群聊互怼请求执行器（支持回应用户 + 自主续聊）
+     ========================================================================= */
+  async function runGroupBanter(chatId, mode = 'reply') {
+    if (_busyLock[chatId]) return;
+    const sess = getChatSession(chatId);
+    if (sess.kind !== 'group') return;
+
+    _busyLock[chatId] = true;
+    cancelDeliver(chatId);
+
+    const visionUrl = mode === 'reply' ? (_pendingVis[chatId] || null) : null;
+    delete _pendingVis[chatId];
+
+    const viewing = () => RT.chatOpen && RT.activeChatId === chatId;
+    if (viewing()) {
+      RT.typing = true;
+      _typingSub[chatId] = '群里有人正在输入…';
+      syncBanterUI();
+    }
+
+    try {
+      const validMsgs = (sess.msgs || []).filter(m => m && (m.side !== 'sys' || m.type === 'pat'));
+      const lastMsg = validMsgs[validMsgs.length - 1];
+      const lastSenderId = lastMsg && lastMsg.side === 'him' ? (lastMsg.senderId || '') : '';
+
+      const latestBatch = [];
+      if (mode === 'reply') {
+        for (let i = validMsgs.length - 1; i >= 0; i--) {
+          if (validMsgs[i].side === 'me') latestBatch.unshift(validMsgs[i]);
+          else break;
+        }
+      } else if (lastMsg) {
+        latestBatch.push(lastMsg);
+      }
+      const latestText = latestBatch.map(msgToPromptText).join('\n') || '';
+
+      const { activeIds, leadId, turnCount } = pickBanterCast(latestText, lastSenderId, mode);
+      let replies = null;
+
+      if (isApiReady()) {
+        try {
+          const clock = getClock();
+          const { current, stale, gapMs, crossedDay } = splitFreshKeepPat(sess.msgs);
+          const curLines = current.map(formatGroupLine).join('\n');
+
+          let gapHeader = '';
+          if (gapMs > 0) {
+            const mins = Math.max(1, Math.round(gapMs / 60000));
+            const gapStr = mins < 60 ? `${mins}分钟` : `${Math.floor(mins / 60)}小时`;
+            gapHeader = `【时段说明：距上一段旧聊天已过${gapStr}${crossedDay ? '（已跨天）' : ''}，现在是全新的 ${clock.fullCN}，旧场景早已结束。】\n`;
+            if (RECALL_OLD_RE.test(latestText) && stale.length) {
+              gapHeader += `（较早回忆：${stale.slice(-2).map(formatGroupLine).join('；')}）\n`;
+            }
+          }
+
+          const activeNames = activeIds.map(id => id === 'chichuan' ? `${ST.friend.name}(迟川)` : getPersonInfo(id).name).join('、');
+          const endDirective = mode === 'continue'
+            ? `请让【${activeNames}】接着上面最后一句，互相自然接话/回嘴/斗嘴 ${turnCount} 条气泡（第一条由 ${getPersonInfo(leadId).name} 开口）：`
+            : `请让【${activeNames}】围绕 ${ST.user.name} 刚发的内容展开 ${turnCount} 条有来有回的群聊接话（第1条由 ${getPersonInfo(leadId).name} 接话，后面几条群友之间互相接茬调侃或补刀）：`;
+
+          const j = await callAPI({
+            systemPrompt: buildBanterPrompt(sess.obj, activeIds, leadId, turnCount, mode),
+            userPrompt: `${gapHeader}【当前时段群聊记录（${clock.fullCN}）】\n${curLines}\n\n${endDirective}`,
+            visionDataUrl: visionUrl,
+            temperature: 0.72
+          });
+
+          if (j && Array.isArray(j.groupMsgs) && j.groupMsgs.length) {
+            replies = j.groupMsgs
+              .filter(x => x && x.text && String(x.text).trim())
+              .map(x => ({
+                senderId: mapSenderId(x.senderId, activeIds),
+                text: String(x.text).trim()
+              }))
+              .slice(0, 4);
+          }
+        } catch (err) {
+          if (viewing()) toast(`API未返回：${String(err.message || '').slice(0, 44)}`, 3600);
+        }
+      }
+
+      if (!replies || !replies.length) {
+        replies = buildOfflineBanter(activeIds, leadId, mode);
+      }
+
+      if (viewing()) RT.typing = false;
+      deliverStaggered(chatId, replies);
+    } finally {
+      _busyLock[chatId] = false;
+      RT.sending = false;
+      if (viewing() && !(_deliverTimers[chatId] && _deliverTimers[chatId].length)) {
+        RT.typing = false;
+        delete _typingSub[chatId];
+        syncBanterUI();
+      }
+    }
+  }
+
+  /* =========================================================================
+     五、挂钩群聊发送、群聊拍一拍围观、戳一戳与界面按钮
+     ========================================================================= */
+  const _prevSendUser = window.sendUserMessage;
+  window.sendUserMessage = async function (payload, visionUrl = null) {
+    const chatId = RT.activeChatId || 'chichuan';
+    const sess = getChatSession(chatId);
+
+    // 私聊完全走原有流程，丝毫不影响
+    if (sess.kind !== 'group') {
+      return _prevSendUser(payload, visionUrl);
+    }
+
+    // 群聊走多轮互怼接话引擎（兼容长按引用）
+    if (RT._quoteMsg) {
+      payload = { ...payload, quote: { ...RT._quoteMsg } };
+      RT._quoteMsg = null;
+    }
+
+    SFX.tap();
+    cancelDeliver(chatId); // 用户插话时立刻停掉旧的排队气泡
+
+    const msg = {
+      id: 'u_' + Date.now() + '_' + Math.floor(Math.random() * 99),
+      side: 'me',
+      ts: Date.now(),
+      ...payload
+    };
+    sess.msgs.push(msg);
+    if (visionUrl) _pendingVis[chatId] = visionUrl;
+
+    saveST();
+    window.renderChat(true);
+
+    clearTimeout(_debTimers[chatId]);
+    const waitMs = payload.type === 'text' ? 1350 : 520;
+    _debTimers[chatId] = setTimeout(() => {
+      delete _debTimers[chatId];
+      runGroupBanter(chatId, 'reply');
+    }, waitMs);
+  };
+
+  // 群里点「戳他找我」时也直接聊起一段 2~3 句的热闹对话
+  const _prevProactive = window.triggerProactiveMsg;
+  window.triggerProactiveMsg = function () {
+    const sess = getChatSession(RT.activeChatId);
+    if (sess.kind === 'group') {
+      toast('群里热闹起来了…');
+      runGroupBanter(sess.id, 'continue');
+      return;
+    }
+    if (typeof _prevProactive === 'function') _prevProactive();
+  };
+
+  // 群里拍一拍后，如果只有被拍的人回了一句，55% 概率让另一位在线群友 2.8 秒后顺嘴围观补一刀
+  const _prevPushIn = window.pushIncomingToChat;
+  window.pushIncomingToChat = function (chatId, fields) {
+    _prevPushIn(chatId, fields);
+    if (!fields || fields._fromBanter || fields._isRecallSlip || fields.type !== 'text') return;
+    const sess = getChatSession(chatId);
+    if (sess.kind !== 'group' || _busyLock[chatId]) return;
+    const prev = sess.msgs[sess.msgs.length - 2];
+    if (!prev || prev.type !== 'pat') return;
+    if (_patEchoCd[chatId] && Date.now() - _patEchoCd[chatId] < 12000) return;
+    if (Math.random() > 0.6) return;
+
+    _patEchoCd[chatId] = Date.now();
+    setTimeout(() => {
+      if (!_busyLock[chatId] && !(_deliverTimers[chatId] && _deliverTimers[chatId].length)) {
+        runGroupBanter(chatId, 'continue');
+      }
+    }, 2800);
+  };
+
+  // 挂钩 renderChat，在群聊左下角渲染「💬 让他们接着聊」胶囊并保持实时输入状态显示
+  const _prevRenderChat = window.renderChat;
+  window.renderChat = function (scrollToBottom = false) {
+    _prevRenderChat(scrollToBottom);
+    syncBanterUI();
+  };
+
+  if (RT.chatOpen) syncBanterUI();
+})();
+</script>
 </body>
 </html>
