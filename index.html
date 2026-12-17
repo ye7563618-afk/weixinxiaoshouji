@@ -6591,5 +6591,1758 @@ ${SMART_REALTIME_RULES}
   }
 })();
 </script>
+<style>
+  /* 1. 个人主页封面按钮组 & 换头像角标 */
+  .wx-cover-btn-bar {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .wx-cover-btn-bar .wx-cover-edit-btn { position: static !important; }
+  .wx-av-editable { position: relative; cursor: pointer !important; }
+  .wx-av-badge {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    padding: 2px 0;
+    font-size: 9.5px; font-weight: 600; text-align: center;
+    color: rgba(255, 255, 255, 0.96);
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+
+  /* 2. 双击头像拍一拍动画与灰色提示 */
+  #chatLayer [data-open-profile] { touch-action: manipulation; }
+  @keyframes wxPatWobble {
+    0% { transform: rotate(0) scale(1); }
+    20% { transform: rotate(-16deg) scale(1.08); }
+    42% { transform: rotate(15deg) scale(1.08); }
+    64% { transform: rotate(-10deg) scale(1.04); }
+    82% { transform: rotate(6deg) scale(1.02); }
+    100% { transform: rotate(0) scale(1); }
+  }
+  .wx-pat-wobble { animation: wxPatWobble 0.46s ease; }
+  .wx-sys-line {
+    align-self: center;
+    max-width: 88%;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    padding: 3px 10px;
+  }
+  .wx-sys-line strong { font-weight: 600; color: var(--text-sub); }
+  .wx-recalled-pill {
+    align-self: center;
+    max-width: 88%;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-sub);
+    background: rgba(0, 0, 0, 0.045);
+    text-align: center;
+  }
+  body.theme-night .wx-recalled-pill { background: rgba(255, 255, 255, 0.07); }
+  .wx-recalled-pill .peek-link { color: var(--wx-blue); font-weight: 500; margin-left: 4px; }
+
+  /* 3. 微信引用回复条（气泡下方 & 输入栏上方） */
+  .wx-quote-chip {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.055);
+    color: var(--text-sub);
+    font-size: 11.5px;
+    line-height: 1.4;
+    max-width: 100%;
+    word-break: break-word;
+  }
+  body.theme-night .wx-quote-chip { background: rgba(255, 255, 255, 0.08); }
+  .wx-quote-draft {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    background: var(--bg-inputbar);
+    border-top: 0.5px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+
+  /* 4. 微信红包卡片 */
+  .wx-rp-card {
+    width: 224px;
+    border-radius: 6px;
+    overflow: hidden;
+    text-align: left;
+    background: #fa9d3b;
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(250, 157, 59, 0.25);
+  }
+  .wx-rp-card.done { background: #f8cca0; }
+  .wx-rp-top {
+    padding: 12px 12px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .wx-rp-ico {
+    width: 36px; height: 42px;
+    border-radius: 5px;
+    background: #e54d42;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+    box-shadow: inset 0 -6px 0 rgba(0,0,0,0.08);
+  }
+  .wx-rp-card.done .wx-rp-ico { opacity: 0.72; }
+  .wx-rp-ft {
+    padding: 4px 12px;
+    font-size: 10.5px;
+    color: rgba(0, 0, 0, 0.45);
+    background: #ffffff;
+  }
+
+  /* 5. 位置卡片、音乐卡片、转发聊天记录卡片、语音通话记录 */
+  .wx-loc-card {
+    width: 224px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--bg-card);
+    border: 0.5px solid var(--line);
+    text-align: left;
+  }
+  .wx-music-card {
+    width: 228px;
+    border-radius: 8px;
+    padding: 10px 11px;
+    background: var(--bg-card);
+    border: 0.5px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+  .wx-vinyl {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    background: radial-gradient(circle at center, #f6dcb2 0 6px, #1d1a24 6px 14px, #352e40 15px 16px, #19161f 17px 100%);
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+  }
+  @keyframes wxSpin { to { transform: rotate(360deg); } }
+  .wx-vinyl.playing { animation: wxSpin 4.5s linear infinite; }
+  .wx-fwd-card {
+    width: 224px;
+    border-radius: 6px;
+    background: var(--bg-card);
+    border: 0.5px solid var(--line);
+    padding: 10px 12px 6px;
+    text-align: left;
+  }
+
+  /* 6. 个人状态小胶囊 */
+  .wx-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    background: var(--bg-page);
+    border: 0.5px solid var(--line);
+    color: var(--text-sub);
+    max-width: 170px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .wx-status-pill.active {
+    background: var(--green-soft);
+    border-color: rgba(7, 193, 96, 0.35);
+    color: var(--green-dark);
+    font-weight: 500;
+  }
+
+  /* 7. 微信语音通话全屏界面 + 小绿条浮窗 */
+  .wx-call-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 78;
+    background: linear-gradient(165deg, #1b1d24 0%, #24212a 55%, #14151a 100%);
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    padding: max(14px, var(--sat)) 16px max(16px, var(--sab));
+  }
+  .wx-call-pulse {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wx-call-pulse::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+    border-radius: 20px;
+    border: 2px solid rgba(7, 193, 96, 0.45);
+    animation: wxCallRing 1.8s ease-out infinite;
+  }
+  @keyframes wxCallRing {
+    0% { transform: scale(0.95); opacity: 0.8; }
+    100% { transform: scale(1.25); opacity: 0; }
+  }
+  .wx-call-float {
+    position: absolute;
+    right: 12px;
+    top: calc(max(12px, var(--sat)) + 50px);
+    z-index: 82;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background: #07c160;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 6px 20px rgba(7, 193, 96, 0.4);
+  }
+</style>
+<script>
+(function () {
+  if (window.__WX_V2_MEGA_FUN_PATCH_V1) return;
+  window.__WX_V2_MEGA_FUN_PATCH_V1 = true;
+
+  /* =========================================================================
+     零、初始化全部新玩法的本地数据结构
+     ========================================================================= */
+  const DEFAULT_PAT_SUFFIXES = {
+    chichuan: '的手背，顺手晃了晃他的衣袖',
+    chenxu: '的萨维尔街西装，差点粘上饼干渣',
+    linjiahao: '的肩膀，问他今晚带不带栗子蛋糕',
+    lily: '的脑袋，递去一块无柠檬汁原味司康',
+    johnny: '的肩膀，顺便问莉莉有没有忘带伞',
+    me: '，今天也要开开心心呀'
+  };
+
+  function ensureFunStores() {
+    if (!ST.patConfig || typeof ST.patConfig !== 'object') {
+      ST.patConfig = { autoReply: true, suffixes: { ...DEFAULT_PAT_SUFFIXES } };
+    }
+    if (!ST.patConfig.suffixes) ST.patConfig.suffixes = { ...DEFAULT_PAT_SUFFIXES };
+    if (typeof ST.patConfig.autoReply !== 'boolean') ST.patConfig.autoReply = true;
+
+    if (!ST.userStatus || typeof ST.userStatus !== 'object') {
+      ST.userStatus = { emoji: '', text: '', updatedAt: 0 };
+    }
+    if (!Array.isArray(ST.favorites)) ST.favorites = [];
+    if (!ST.perfScore || typeof ST.perfScore !== 'object') {
+      ST.perfScore = {
+        score: 96,
+        curfew: '21:30',
+        lastCheckDate: '',
+        logs: [
+          { id: 'pf_1', delta: 5, reason: '准点回御园炖陈皮清炖牛肋条', time: '昨天 20:15' },
+          { id: 'pf_2', delta: -2, reason: '晚上又把汤圆锁在主卧门外', time: '昨天 22:40' }
+        ]
+      };
+    }
+  }
+  ensureFunStores();
+
+  let _playingMusicId = null;
+  let _suppressNextClick = false;
+  let _lastRecallAt = 0;
+
+  /* =========================================================================
+     一、增强系统提示词（同步个人状态 + 迟川绩效小本本分值与门禁）
+     ========================================================================= */
+  function buildExtraContextForAI(isChichuanOrGroup) {
+    ensureFunStores();
+    let extra = '';
+    if (ST.userStatus && ST.userStatus.text) {
+      extra += `\n【迟琰此刻挂的微信个人状态】${ST.userStatus.emoji || ''} ${ST.userStatus.text}（聊天时可自然留意关心，不必生硬复读）。`;
+    }
+    if (isChichuanOrGroup && ST.perfScore) {
+      const recentLogs = (ST.perfScore.logs || []).slice(0, 2).map(l => `${l.delta > 0 ? '+' : ''}${l.delta}分(${l.reason})`).join('；');
+      extra += `\n【迟川绩效小本本实时分值】当前得分：${ST.perfScore.score}分，当前门禁：晚${ST.perfScore.curfew}${recentLogs ? `；最近打分：${recentLogs}` : ''}（迟琰聊到绩效/加分/扣分/门禁时你完全知情）。`;
+    }
+    return extra;
+  }
+
+  const _origBuildSys = window.buildSystemPrompt;
+  if (typeof _origBuildSys === 'function') {
+    window.buildSystemPrompt = function (latestText) {
+      return _origBuildSys(latestText) + buildExtraContextForAI(true);
+    };
+  }
+  const _origBuildContactSys = window.buildContactSystemPrompt;
+  if (typeof _origBuildContactSys === 'function') {
+    window.buildContactSystemPrompt = function (contact) {
+      return _origBuildContactSys(contact) + buildExtraContextForAI(false);
+    };
+  }
+
+  /* =========================================================================
+     二、增强消息文本转换（让 AI 看懂引用/红包/位置/音乐/转发/通话/拍一拍）
+     ========================================================================= */
+  const _origMsgToPrompt = window.msgToPromptText;
+  window.msgToPromptText = function (m) {
+    if (!m) return '';
+    let base = '';
+    if (m.type === 'redpacket' && m.rp) {
+      const claimTxt = (m.rp.claims || []).map(c => `${c.name}抢了${c.amt.toFixed(2)}元${c.best ? '(手气最佳)' : ''}`).join('，');
+      base = `（发了一个微信红包，金额¥${Number(m.rp.total).toFixed(2)}，祝福语：“${m.rp.blessing}”${claimTxt ? `；领取情况：${claimTxt}` : ''}）`;
+    } else if (m.type === 'location' && m.loc) {
+      base = `（分享了微信位置：${m.loc.name}${m.loc.addr ? `，地址：${m.loc.addr}` : ''}）`;
+    } else if (m.type === 'music' && m.music) {
+      base = `（分享了一首歌邀请一起听：《${m.music.title}》- ${m.music.artist}${m.music.note ? `，附言：${m.music.note}` : ''}）`;
+    } else if (m.type === 'forward' && m.fwd) {
+      base = `（转发了一条来自「${m.fwd.fromChat}」的聊天记录——${m.fwd.origSender}说：“${m.fwd.origText}”）`;
+    } else if (m.type === 'call') {
+      base = `（刚刚结束了一场微信语音通话，通话时长 ${m.durText || '00:30'}）`;
+    } else if (m.type === 'pat') {
+      base = `（${m.text || '拍一拍'}）`;
+    } else if (m.type === 'recalled') {
+      base = m.peeked ? `（曾撤回一条消息：“${m.text}”，已被偷看到）` : `（撤回了一条消息）`;
+    } else {
+      base = _origMsgToPrompt ? _origMsgToPrompt(m) : (m.text || '');
+    }
+    if (m.quote && m.quote.preview) {
+      base = `[引用回复 ${m.quote.senderName}：“${m.quote.preview}”] ${base}`;
+    }
+    return base;
+  };
+
+  const _origPreviewOf = window.previewOf;
+  window.previewOf = function (m) {
+    if (!m) return '点击开始聊天';
+    const prefix = m.senderName && m.side === 'him' ? `${m.senderName}: ` : '';
+    if (m.type === 'redpacket') return `${prefix}[微信红包] ${m.rp?.blessing || '恭喜发财'}`;
+    if (m.type === 'location') return `${prefix}[位置] ${m.loc?.name || ''}`;
+    if (m.type === 'music') return `${prefix}[一起听] ${m.music?.title || ''}`;
+    if (m.type === 'forward') return `${prefix}[聊天记录] ${m.fwd?.origSender || ''}`;
+    if (m.type === 'call') return `${prefix}[语音通话] ${m.durText || ''}`;
+    if (m.type === 'recalled') return `${m.senderName || '对方'}撤回了一条消息`;
+    if (m.type === 'pat') return m.text || '[拍一拍]';
+    return _origPreviewOf ? _origPreviewOf(m) : (m.text || '');
+  };
+
+  /* =========================================================================
+     三、全员换头像（主页大头像直接点换 + 一站式全员换头像）
+     ========================================================================= */
+  let _pendingAvKey = null;
+  function ensureAvPicker() {
+    let inp = document.getElementById('wxMegaAvPicker');
+    if (inp) return inp;
+    inp = document.createElement('input');
+    inp.id = 'wxMegaAvPicker';
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.className = 'hidden';
+    document.body.appendChild(inp);
+    inp.onchange = async e => {
+      const f = e.target.files && e.target.files[0];
+      inp.value = '';
+      if (!f || !_pendingAvKey) return;
+      const k = _pendingAvKey;
+      _pendingAvKey = null;
+      try {
+        toast('正在处理头像…');
+        const url = await compressImage(f, { maxSide: 280, quality: 0.78, keepAlpha: false });
+        applyAvForKey(k, url);
+        toast('头像更换成功 ✦');
+      } catch (err) {
+        toast('读取失败：' + (err?.message || '请重试'));
+      }
+    };
+    return inp;
+  }
+
+  function findAvTarget(key) {
+    if (key === 'me') return { name: ST.user.name, obj: ST.user };
+    if (key === 'chichuan') return { name: ST.friend.name, obj: ST.friend };
+    const c = (ST.contacts || []).find(x => x.id === key || x.name === key || x.shortName === key);
+    return c ? { name: c.name, obj: c } : null;
+  }
+
+  function applyAvForKey(key, url) {
+    const t = findAvTarget(key);
+    if (!t) return;
+    t.obj.avatar = url || '';
+    saveST();
+    SFX.soft();
+    if (RT.profileKey && typeof window.renderPersonalProfile === 'function') window.renderPersonalProfile();
+    if (RT.configView && typeof window.renderConfigLayer === 'function') window.renderConfigLayer();
+    if (RT.chatOpen && typeof window.renderChat === 'function') window.renderChat(false);
+    if (typeof window.renderMain === 'function') window.renderMain();
+  }
+
+  window.openAvatarChangeSheet = function (key) {
+    const t = findAvTarget(key);
+    if (!t) return toast('暂不支持更换该头像');
+    SFX.tap();
+    openModal(`
+      <div class="flex flex-col gap-2.5">
+        <div class="flex items-center gap-3 pb-1">
+          ${personAvHTML(key, '', false)}
+          <div>
+            <strong class="text-[15px]">更换「${esc(t.name)}」的头像</strong>
+            <div class="text-[11.5px] mt-0.5" style="color:var(--text-sub)">消息列表、御园群头像与朋友圈同步生效</div>
+          </div>
+        </div>
+        <button type="button" id="mAvPick" class="wx-btn-green">从手机相册选择头像</button>
+        ${t.obj.avatar ? `<button type="button" id="mAvReset" class="wx-btn-soft" style="color:#fa5151">恢复默认文字头像</button>` : ''}
+        <button type="button" onclick="closeModal()" class="wx-btn-soft">取消</button>
+      </div>`);
+    $('mAvPick').onclick = () => { closeModal(); _pendingAvKey = key; const p = ensureAvPicker(); p.value = ''; p.click(); };
+    if ($('mAvReset')) $('mAvReset').onclick = () => { closeModal(); applyAvForKey(key, ''); toast('已恢复默认头像'); };
+  };
+
+  window.openAllAvatarsModal = function () {
+    SFX.tap();
+    const list = [
+      { id: 'me', name: ST.user.name, sub: '我自己' },
+      { id: 'chichuan', name: ST.friend.name, sub: '迟川 · 恋人' },
+      ...(ST.contacts || []).map(c => ({ id: c.id, name: c.name, sub: c.relation || '微信好友' }))
+    ];
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <strong class="text-[15px]">统一更换全员头像</strong>
+          <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">完成</button>
+        </div>
+        <div class="flex flex-col divide-y rounded-xl overflow-hidden border" style="border-color:var(--line)">
+          ${list.map(p => `
+            <button type="button" data-av-k="${esc(p.id)}" class="w-full px-3.5 py-2.5 flex items-center justify-between bg-[var(--bg-card)] text-left">
+              <div class="flex items-center gap-3 min-w-0">
+                ${personAvHTML(p.id, 'sm', false)}
+                <div class="min-w-0">
+                  <div class="text-[14px] font-medium truncate">${esc(p.name)}</div>
+                  <div class="text-[11px] truncate" style="color:var(--text-dim)">${esc(p.sub)}</div>
+                </div>
+              </div>
+              <span class="text-[12px]" style="color:var(--wx-blue)">更换 ›</span>
+            </button>`).join('')}
+        </div>
+      </div>`);
+    $('modalRoot').querySelectorAll('[data-av-k]').forEach(b => { b.onclick = () => window.openAvatarChangeSheet(b.dataset.avK); });
+  };
+
+  const _prevRenderProfile = window.renderPersonalProfile;
+  if (typeof _prevRenderProfile === 'function') {
+    window.renderPersonalProfile = function () {
+      _prevRenderProfile();
+      const key = RT.profileKey;
+      if (!findAvTarget(key)) return;
+      const layer = $('profileLayer');
+      if (!layer) return;
+
+      const bigAv = layer.querySelector('.av.lg');
+      if (bigAv) {
+        bigAv.classList.add('wx-av-editable');
+        if (!bigAv.querySelector('.wx-av-badge')) {
+          const b = document.createElement('div');
+          b.className = 'wx-av-badge'; b.textContent = '换头像';
+          bigAv.appendChild(b);
+        }
+        bigAv.onclick = e => { e.stopPropagation(); e.preventDefault(); window.openAvatarChangeSheet(key); };
+      }
+      const coverEl = layer.querySelector('#profileScroll > .relative.h-56');
+      if (coverEl) {
+        let bar = coverEl.querySelector('.wx-cover-btn-bar');
+        if (!bar) {
+          bar = document.createElement('div'); bar.className = 'wx-cover-btn-bar';
+          const oldBtn = coverEl.querySelector('.wx-cover-edit-btn');
+          if (oldBtn) bar.appendChild(oldBtn);
+          coverEl.appendChild(bar);
+        }
+        if (!bar.querySelector('[data-av-btn]')) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.dataset.avBtn = '1'; b.className = 'wx-cover-edit-btn'; b.textContent = '👤 换头像';
+          b.onclick = e => { e.stopPropagation(); e.preventDefault(); window.openAvatarChangeSheet(key); };
+          bar.appendChild(b);
+        }
+      }
+    };
+  }
+
+  /* =========================================================================
+     四、微信双击头像「拍一拍」
+     ========================================================================= */
+  const _patCd = Object.create(null);
+  const _patTimers = Object.create(null);
+
+  function buildPatData(targetKey) {
+    ensureFunStores();
+    const sMap = ST.patConfig.suffixes;
+    if (targetKey === 'me') {
+      const suf = (sMap.me !== undefined ? sMap.me : DEFAULT_PAT_SUFFIXES.me).trim();
+      return { targetId: 'me', targetName: '自己', suffix: suf, text: `你拍了拍自己${suf}` };
+    }
+    const p = getPersonInfo(targetKey);
+    const suf = (sMap[p.id] !== undefined ? sMap[p.id] : (DEFAULT_PAT_SUFFIXES[p.id] || '')).trim();
+    return { targetId: p.id, targetName: p.name, suffix: suf, text: `你拍了拍“${p.name}”${suf}` };
+  }
+
+  async function reactToPat(chatId, patInfo) {
+    ensureFunStores();
+    if (!ST.patConfig.autoReply) return;
+    const sess = getChatSession(chatId);
+    const isSelf = patInfo.targetId === 'me';
+    let rid = sess.kind === 'group' ? (isSelf ? 'chichuan' : patInfo.targetId) : (sess.kind === 'dad' ? 'chichuan' : sess.id);
+    if (!['chichuan', 'chenxu', 'linjiahao', 'lily', 'johnny'].includes(rid) && !(ST.contacts || []).some(c => c.id === rid)) rid = 'chichuan';
+    const rInfo = getPersonInfo(rid);
+
+    const viewing = () => RT.chatOpen && RT.activeChatId === chatId;
+    if (viewing()) {
+      RT.typing = true;
+      const sub = document.getElementById('wxChatSubLine');
+      if (sub) sub.textContent = sess.kind === 'group' ? `${rInfo.name} 正在输入…` : '对方正在输入…';
+    }
+
+    let reply = '';
+    if (isApiReady()) {
+      try {
+        const sys = rid === 'chichuan' ? window.buildSystemPrompt(patInfo.text) : window.buildContactSystemPrompt((ST.contacts || []).find(c => c.id === rid) || rInfo);
+        const scene = isSelf
+          ? `${ST.user.name}在微信里“${patInfo.text}”（拍了拍自己）。`
+          : `${ST.user.name}在微信${sess.kind === 'group' ? `「${sess.name}」群里` : '私聊里'}双击你头像触发拍一拍：「${patInfo.text}」。`;
+        const j = await callAPI({
+          systemPrompt: sys,
+          userPrompt: `${scene}\n请以「${rInfo.name}」本人自然松弛的口吻顺着拍一拍细节简短回 1 句真人口语（6~26字）。严格返回JSON：{"bubbles":["回复"]}`,
+          temperature: 0.78
+        });
+        if (j?.bubbles?.[0]) reply = String(j.bubbles[0]).trim();
+        else if (j?.r || j?.text) reply = String(j.r || j.text).trim();
+      } catch {}
+    }
+    if (!reply) {
+      const fb = {
+        chichuan: isSelf ? `无聊了，怎么自己拍自己？` : `嗯？手痒了拍完又不说话，${ST.friend.callMe}？`,
+        chenxu: /西装|饼干/.test(patInfo.suffix) ? '小琰手下留情，我这身西装刚送洗完回来！' : '哟，戳你陈序哥哥干嘛呢？',
+        linjiahao: /蛋糕|栗子/.test(patInfo.suffix) ? '收到妹妹！下班我就去锦江路给你买原味栗子蛋糕！' : '在呢在呢，怎么啦琰琰？',
+        lily: '嘿嘿收到宝贝的拍一拍！快跟我唠嗑～',
+        johnny: '收到，莉莉今天难得记得带伞了。'
+      };
+      reply = fb[rid] || '收到你的拍一拍啦，怎么了？';
+    }
+
+    if (viewing()) RT.typing = false;
+    if (sess.kind === 'group') pushIncomingToChat(chatId, { type: 'text', senderId: rInfo.id, senderName: rInfo.name, text: reply });
+    else pushIncomingToChat(chatId, { type: 'text', text: reply });
+  }
+
+  function performPat(targetKey, avEl) {
+    const chatId = RT.activeChatId || 'chichuan';
+    const sess = getChatSession(chatId);
+    if (_patCd[chatId] && Date.now() - _patCd[chatId] < 650) return;
+    _patCd[chatId] = Date.now();
+    SFX.tap();
+    if (navigator.vibrate) { try { navigator.vibrate(16); } catch {} }
+    if (avEl) { avEl.classList.remove('wx-pat-wobble'); void avEl.offsetWidth; avEl.classList.add('wx-pat-wobble'); }
+
+    const info = buildPatData(targetKey);
+    setTimeout(() => {
+      sess.msgs.push({ id: 'pat_' + Date.now() + '_' + Math.floor(Math.random() * 99), side: 'sys', type: 'pat', ...info, ts: Date.now() });
+      saveST();
+      if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(true);
+      clearTimeout(_patTimers[chatId]);
+      _patTimers[chatId] = setTimeout(() => { delete _patTimers[chatId]; reactToPat(chatId, info); }, 1050);
+    }, 200);
+  }
+
+  window.openPatSettingsModal = function () {
+    ensureFunStores();
+    SFX.tap();
+    const people = [
+      { id: 'chichuan', name: ST.friend.name },
+      ...(ST.contacts || []).map(c => ({ id: c.id, name: c.name })),
+      { id: 'me', name: `${ST.user.name}（自己）` }
+    ];
+    const paint = () => {
+      openModal(`
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between"><strong class="text-[15px]">👋 拍一拍设置</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">关闭</button></div>
+          <div class="text-[12px]" style="color:var(--text-sub)">聊天中<strong>双击任意头像</strong>触发拍一拍，单击仍进入 TA 的朋友圈主页。</div>
+          <div class="flex items-center justify-between p-2.5 rounded-lg" style="background:var(--bg-page)">
+            <span class="text-[13.5px]">拍完后 TA 自动回应</span>
+            <button type="button" id="mPatSw" class="wx-sw ${ST.patConfig.autoReply ? 'on' : ''}"><i></i></button>
+          </div>
+          ${people.map(p => `
+            <div>
+              <div class="text-[11.5px] mb-1" style="color:var(--text-sub)">拍了拍「${esc(p.name)}」+ 后缀</div>
+              <input class="wx-inp text-[13px]" data-mpat="${esc(p.id)}" value="${esc(ST.patConfig.suffixes[p.id] ?? DEFAULT_PAT_SUFFIXES[p.id] ?? '')}" />
+            </div>`).join('')}
+          <button type="button" id="mPatSave" class="wx-btn-green">保存拍一拍文案</button>
+        </div>`);
+      $('mPatSw').onclick = () => { ST.patConfig.autoReply = !ST.patConfig.autoReply; saveST(); paint(); };
+      $('mPatSave').onclick = () => {
+        $('modalRoot').querySelectorAll('[data-mpat]').forEach(i => { ST.patConfig.suffixes[i.dataset.mpat] = i.value.trim(); });
+        saveST(); closeModal(); SFX.soft(); toast('拍一拍文案已保存 ✦');
+      };
+    };
+    paint();
+  };
+
+  /* =========================================================================
+     五、TA 偶尔秒撤回 + 你偷看原话（彩蛋机制，零额外 API 消耗）
+     ========================================================================= */
+  const RECALL_SLIPS = {
+    chichuan: [
+      '其实刚才开会走神了两次，满脑子都是晚上回去怎么抱你。',
+      '算了，差点问你今天有没有想我。',
+      '刚才有点吃醋，但说出来好像显得太小气。',
+      '其实在等你的消息等得连咖啡都放凉了。'
+    ],
+    chenxu: [
+      '差点把老迟当年在巴黎扛法棍的照片发错了，吓死我。',
+      '其实老迟刚才在我旁边盯着屏幕等了你十分钟，嘘别说是我讲的。',
+      '差点说漏嘴，我明天才不想去公园撞见那群黑雁。'
+    ],
+    linjiahao: [
+      '差点顺手把老板摸鱼的截图发进群里，好险好险！'
+    ]
+  };
+
+  const _origPushIncoming = window.pushIncomingToChat;
+  window.pushIncomingToChat = function (chatId, fields) {
+    _origPushIncoming(chatId, fields);
+    if (!fields || fields.type !== 'text' || fields._isRecallSlip || fields._skipRecall) return;
+    if (Date.now() - _lastRecallAt < 210000) return; // 至少间隔 3.5 分钟才偶发一次
+
+    const sess = getChatSession(chatId);
+    const sid = sess.kind === 'group' ? (fields.senderId || '') : (sess.kind === 'dad' ? 'chichuan' : sess.id);
+    const pool = RECALL_SLIPS[sid];
+    if (!pool || Math.random() > 0.16) return;
+
+    _lastRecallAt = Date.now();
+    const slipText = pool[Math.floor(Math.random() * pool.length)];
+    const pInfo = getPersonInfo(sid);
+
+    setTimeout(() => {
+      const mId = 'rc_' + Date.now();
+      const slipMsg = {
+        id: mId, side: 'him', type: 'text',
+        senderId: pInfo.id, senderName: pInfo.name,
+        text: slipText, ts: Date.now(), _isRecallSlip: true
+      };
+      sess.msgs.push(slipMsg);
+      saveST();
+      SFX.msg();
+      if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(true);
+
+      // 2.2 秒后自己悄悄撤回！
+      setTimeout(() => {
+        slipMsg.type = 'recalled';
+        slipMsg.peeked = false;
+        saveST();
+        if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(false);
+        else renderMain();
+      }, 2200);
+    }, 2200);
+  };
+
+  /* =========================================================================
+     六、微信群拼手气红包 & 专属红包
+     ========================================================================= */
+  function splitRedPacketCents(totalYuan, count) {
+    const totalCents = Math.max(count, Math.round(totalYuan * 100));
+    if (count <= 1) return [totalCents / 100];
+    let rem = totalCents;
+    const out = [];
+    for (let i = 0; i < count - 1; i++) {
+      const left = count - i;
+      const maxC = Math.max(1, Math.min(rem - (left - 1), Math.floor((rem / left) * 2)));
+      const share = 1 + Math.floor(Math.random() * maxC);
+      out.push(share);
+      rem -= share;
+    }
+    out.push(Math.max(1, rem));
+    return out.sort(() => Math.random() - 0.5).map(c => c / 100);
+  }
+
+  function markBestClaim(claims) {
+    if (!claims || !claims.length) return;
+    let maxAmt = -1, bestIdx = 0;
+    claims.forEach((c, i) => { c.best = false; if (c.amt > maxAmt) { maxAmt = c.amt; bestIdx = i; } });
+    claims[bestIdx].best = true;
+  }
+
+  window.openRedPacketModal = function () {
+    const sess = getChatSession(RT.activeChatId);
+    const isGroup = sess.kind === 'group';
+    SFX.tap();
+
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <strong class="text-[15px]">🧧 ${isGroup ? '发御园群拼手气红包' : `发红包给 ${esc(sess.name)}`}</strong>
+          <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          ${(isGroup ? [66.66, 200, 888] : [52, 520, 1314]).map(a => `<button type="button" data-rpa="${a}" class="wx-btn-soft py-2 text-[13px]">¥ ${a}</button>`).join('')}
+        </div>
+        <input id="rpAmt" type="number" step="0.01" class="wx-inp" value="${isGroup ? '200' : '520'}" placeholder="总金额（元）" />
+        ${isGroup ? `<div class="flex items-center justify-between text-[13px]"><span style="color:var(--text-sub)">红包个数</span><select id="rpCnt" class="wx-inp w-28 py-1.5"><option value="3">3 个（他们抢）</option><option value="4" selected>4 个（我也抢）</option></select></div>` : ''}
+        <input id="rpBless" class="wx-inp" value="${isGroup ? '御园初冬暖屋大红包！' : '买开心最重要～'}" placeholder="祝福语" />
+        <button type="button" id="rpSendMe" class="wx-btn-green" style="background:#e54d42">塞钱进红包</button>
+        <button type="button" id="rpAskThem" class="wx-btn-soft" style="color:#d9534f">✨ 让${isGroup ? '陈序/迟川发一个群红包' : `${esc(sess.name)}发一个红包给我`}</button>
+      </div>`);
+
+    $('modalRoot').querySelectorAll('[data-rpa]').forEach(b => { b.onclick = () => { $('rpAmt').value = b.dataset.rpa; }; });
+
+    $('rpSendMe').onclick = () => {
+      const total = parseFloat($('rpAmt').value);
+      if (!total || total <= 0) return toast('请输入正确金额');
+      const count = isGroup ? Number($('rpCnt').value || 4) : 1;
+      const blessing = ($('rpBless').value || '').trim() || '恭喜发财，大吉大利';
+      const shares = splitRedPacketCents(total, count);
+      const rp = { total, count, blessing, senderId: 'me', senderName: ST.user.name, shares, claims: [] };
+      closeModal();
+      RT.drawer = null;
+
+      if (isGroup) {
+        const msg = { id: 'rp_' + Date.now(), side: 'me', type: 'redpacket', rp, ts: Date.now() };
+        sess.msgs.push(msg);
+        saveST();
+        window.renderChat(true);
+        simulateGroupGrabPacket(sess.id, msg);
+      } else {
+        // 私聊发红包：对方稍后拆开并回消息
+        const pInfo = getPersonInfo(sess.id);
+        rp.claims.push({ id: pInfo.id, name: pInfo.name, amt: shares[0], best: true, time: fmtHM(Date.now()) });
+        window.sendUserMessage({ type: 'redpacket', rp });
+      }
+    };
+
+    $('rpAskThem').onclick = () => {
+      closeModal();
+      RT.drawer = null;
+      const chatId = sess.id;
+      if (isGroup) {
+        const isChen = Math.random() < 0.55;
+        const sender = isChen
+          ? { id: 'chenxu', name: '陈序哥哥', total: 888, blessing: '年度家庭幸福控股特别分红！' }
+          : { id: 'chichuan', name: ST.friend.name, total: 1314, blessing: '初冬补贴，手慢无' };
+        const shares = splitRedPacketCents(sender.total, 4);
+        const rp = { total: sender.total, count: 4, blessing: sender.blessing, senderId: sender.id, senderName: sender.name, shares, claims: [] };
+        const msg = { id: 'rp_' + Date.now(), side: 'him', senderId: sender.id, senderName: sender.name, type: 'redpacket', rp, ts: Date.now() };
+        sess.msgs.push(msg);
+        saveST(); SFX.msg(); window.renderChat(true);
+        // 另两位群友先抢 2 份，留 1 份给用户亲手拆！
+        const others = ['chichuan', 'chenxu', 'linjiahao'].filter(id => id !== sender.id);
+        others.forEach((oid, idx) => {
+          setTimeout(() => {
+            if (rp.claims.length >= rp.count - 1) return;
+            const amt = rp.shares[rp.claims.length];
+            rp.claims.push({ id: oid, name: getPersonInfo(oid).name, amt, best: false, time: fmtHM(Date.now()) });
+            markBestClaim(rp.claims);
+            saveST();
+            if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(false);
+          }, 1100 + idx * 1000);
+        });
+      } else {
+        const presets = {
+          chichuan: { total: 1314, blessing: `给${ST.friend.callMe}的零花钱，买栗子蛋糕` },
+          chenxu: { total: 666, blessing: '首席娘家人年度特别分红' },
+          linjiahao: { total: 188, blessing: '哥实习发津贴了，妹妹买奶茶！' },
+          lily: { total: 52, blessing: '请宝贝喝热司康下午茶～' },
+          johnny: { total: 88, blessing: '上海入冬，买杯热饮暖手' }
+        };
+        const cfg = presets[sess.id] || { total: 88, blessing: '一点小心意' };
+        const rp = { total: cfg.total, count: 1, blessing: cfg.blessing, senderId: sess.id, senderName: sess.name, shares: [cfg.total], claims: [] };
+        pushIncomingToChat(chatId, { type: 'redpacket', rp, _skipRecall: true });
+      }
+    };
+  };
+
+  function simulateGroupGrabPacket(chatId, msg) {
+    const sess = getChatSession(chatId);
+    const rp = msg.rp;
+    const grabbers = ['linjiahao', 'chenxu', 'chichuan'].sort(() => Math.random() - 0.5);
+    const maxAiGrab = Math.min(3, rp.count === 4 ? 3 : rp.count);
+
+    grabbers.slice(0, maxAiGrab).forEach((gid, idx) => {
+      setTimeout(() => {
+        if (rp.claims.length >= rp.count) return;
+        const amt = rp.shares[rp.claims.length];
+        rp.claims.push({ id: gid, name: getPersonInfo(gid).name, amt, best: false, time: fmtHM(Date.now()) });
+        markBestClaim(rp.claims);
+        saveST();
+        if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(false);
+
+        if (idx === maxAiGrab - 1) {
+          setTimeout(() => reactToGroupRedPacket(chatId, msg), 700);
+        }
+      }, 900 + idx * 850);
+    });
+  }
+
+  async function reactToGroupRedPacket(chatId, msg) {
+    const sess = getChatSession(chatId);
+    const rp = msg.rp;
+    const claims = rp.claims || [];
+    if (!claims.length) return;
+    const best = claims.find(c => c.best) || claims[0];
+    const worst = [...claims].sort((a, b) => a.amt - b.amt)[0];
+    const summary = claims.map(c => `${c.name}抢了${c.amt.toFixed(2)}元${c.best ? '(手气最佳)' : ''}`).join('，');
+
+    let replies = null;
+    if (isApiReady()) {
+      try {
+        const j = await callAPI({
+          systemPrompt: `你正在模拟上海御园亲友群聊抢红包后的起哄现场。成员：chichuan(迟川，39岁恋人，简短宠溺)、chenxu(陈序哥哥，39岁损友爱吐槽)、linjiahao(林家豪，21岁半亲哥叫迟叔叔和陈哥)。严禁串戏、严禁长篇大论。返回JSON：{"groupMsgs":[{"senderId":"chichuan或chenxu或linjiahao","text":"一句简短起哄口语"}]}`,
+          userPrompt: `${ST.user.name}刚在御园群发了 ¥${rp.total} 拼手气红包（${rp.blessing}）。领取结果：${summary}。请安排 2 位成员自然吐槽一下手气最佳（${best.name}）和手气最差（${worst.name}）：`,
+          temperature: 0.82
+        });
+        if (j?.groupMsgs?.length) replies = j.groupMsgs.slice(0, 2);
+      } catch {}
+    }
+    if (!replies) {
+      replies = [
+        { senderId: worst.id, text: worst.id === 'chichuan' ? `手气一般，${worst.amt.toFixed(2)}元也留着。` : `不是吧我就抢了${worst.amt.toFixed(2)}块？？${best.name}抢了${best.amt.toFixed(2)}请客买栗子蛋糕！` },
+        { senderId: best.id === worst.id ? 'chenxu' : best.id, text: best.id === 'chichuan' ? `手气最佳归我，双倍转回给你，${ST.friend.callMe}。` : `哈哈哈哈手气最佳${best.amt.toFixed(2)}元笑纳了，谢谢老板娘！` }
+      ];
+    }
+    replies.forEach((r, i) => {
+      setTimeout(() => {
+        const raw = String(r.senderId || '');
+        const sid = /陈序|chenxu/i.test(raw) ? 'chenxu' : /家豪|linjiahao/i.test(raw) ? 'linjiahao' : 'chichuan';
+        const p = getPersonInfo(sid);
+        pushIncomingToChat(chatId, { type: 'text', senderId: p.id, senderName: p.name, text: String(r.text).trim(), _skipRecall: true });
+      }, 450 + i * 950);
+    });
+  }
+
+  function openRedPacketDetail(msgId) {
+    const sess = getChatSession(RT.activeChatId);
+    const msg = sess.msgs.find(m => m.id === msgId);
+    if (!msg || !msg.rp) return;
+    const rp = msg.rp;
+    const myClaim = (rp.claims || []).find(c => c.id === 'me');
+    const canMeClaim = !myClaim && rp.claims.length < rp.count && (sess.kind === 'group' || rp.senderId !== 'me');
+
+    if (canMeClaim) {
+      SFX.soft();
+      const amt = rp.shares[rp.claims.length] || Number((rp.total / rp.count).toFixed(2));
+      rp.claims.push({ id: 'me', name: ST.user.name, amt, best: false, time: fmtHM(Date.now()) });
+      markBestClaim(rp.claims);
+      saveST();
+      if (RT.chatOpen) window.renderChat(false);
+    } else {
+      SFX.tap();
+    }
+
+    const latestMe = (rp.claims || []).find(c => c.id === 'me');
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="rounded-xl p-4 text-center text-white" style="background:linear-gradient(155deg,#e54d42,#c9372e)">
+          <div class="text-[13px] opacity-90">${esc(rp.senderName)} 的红包</div>
+          <div class="text-[15px] font-semibold mt-1">${esc(rp.blessing)}</div>
+          ${latestMe ? `<div class="text-[30px] font-bold mt-2 tabular-nums">¥ ${latestMe.amt.toFixed(2)}</div><div class="text-[11px] opacity-85">已存入你的小金库 ✦</div>` : `<div class="text-[12.5px] mt-2 opacity-85">红包总金额 ¥ ${Number(rp.total).toFixed(2)}</div>`}
+        </div>
+        <div class="text-[12px] px-1" style="color:var(--text-sub)">已领取 ${rp.claims.length}/${rp.count} 个</div>
+        <div class="flex flex-col divide-y rounded-xl border overflow-hidden" style="border-color:var(--line)">
+          ${(rp.claims || []).map(c => `
+            <div class="px-3.5 py-2.5 flex items-center justify-between bg-[var(--bg-card)]">
+              <div class="flex items-center gap-2.5">
+                ${personAvHTML(c.id, 'sm', false)}
+                <div>
+                  <div class="text-[13.5px] font-medium">${esc(c.name)}</div>
+                  <div class="text-[10.5px]" style="color:var(--text-dim)">${esc(c.time || '')}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-[14px] font-semibold tabular-nums">${c.amt.toFixed(2)} 元</div>
+                ${c.best && rp.count > 1 ? `<div class="text-[10.5px] font-semibold" style="color:#f09a2b">👑 手气最佳</div>` : ''}
+              </div>
+            </div>`).join('')}
+        </div>
+        <button type="button" onclick="closeModal()" class="wx-btn-soft">关闭</button>
+      </div>`);
+  }
+
+  /* =========================================================================
+     七、长按消息菜单（引用回复 / 跨群转发吃瓜 / 收藏金句 / 删单条）
+     ========================================================================= */
+  function openMsgActionMenu(msgId) {
+    const sess = getChatSession(RT.activeChatId);
+    const m = sess.msgs.find(x => x.id === msgId);
+    if (!m || m.side === 'sys') return;
+    SFX.tap();
+    const senderName = m.side === 'me' ? ST.user.name : (m.senderName || sess.name);
+    const preview = window.previewOf(m).replace(/^[^:]+:\s*/, '').slice(0, 42);
+
+    openModal(`
+      <div class="flex flex-col gap-2">
+        <div class="text-[12px] px-1 pb-1 truncate" style="color:var(--text-sub)">${esc(senderName)}：${esc(preview)}</div>
+        <button type="button" id="maQuote" class="wx-btn-soft">↩ 引用回复</button>
+        <button type="button" id="maFwd" class="wx-btn-soft">↗ 转发给好友 / 御园群吃瓜</button>
+        <button type="button" id="maFav" class="wx-btn-soft">⭐ 收藏到「我的收藏」</button>
+        <button type="button" id="maDel" class="wx-btn-soft" style="color:#fa5151">🗑 删除这条消息</button>
+        <button type="button" onclick="closeModal()" class="wx-btn-soft">取消</button>
+      </div>`);
+
+    $('maQuote').onclick = () => {
+      closeModal();
+      RT._quoteMsg = { id: m.id, senderName, preview };
+      window.renderChat(false);
+      setTimeout(() => $('chatInp')?.focus(), 40);
+    };
+
+    $('maFwd').onclick = () => {
+      closeModal();
+      openForwardPickerModal(sess.name, senderName, m.text || preview);
+    };
+
+    $('maFav').onclick = () => {
+      ensureFunStores();
+      ST.favorites.unshift({
+        id: 'fav_' + Date.now(),
+        sender: senderName,
+        source: sess.name,
+        text: m.text || preview,
+        photoUrl: m.photoUrl || (m.mediaId && ST.chatMedia[m.mediaId]?.data) || '',
+        time: `${new Date().getMonth() + 1}月${new Date().getDate()}日 ${fmtHM(Date.now())}`
+      });
+      saveST();
+      closeModal();
+      SFX.soft();
+      toast('已收入「我 → ⭐ 我的收藏」✦');
+    };
+
+    $('maDel').onclick = () => {
+      const kept = sess.msgs.filter(x => x.id !== m.id);
+      if (sess.kind === 'dad') ST.msgs = kept; else sess.obj.msgs = kept;
+      saveST(); closeModal(); window.renderChat(false); toast('已删除该条消息');
+    };
+  }
+
+  function openForwardPickerModal(fromChat, origSender, origText) {
+    const targets = [
+      { id: 'chichuan', name: ST.friend.name },
+      ...(ST.groups || []).map(g => ({ id: g.id, name: `${g.name}（群聊）` })),
+      ...(ST.contacts || []).map(c => ({ id: c.id, name: c.name }))
+    ];
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">转发这条记录给谁？</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <div class="text-[12px] p-2.5 rounded-lg" style="background:var(--bg-page);color:var(--text-sub)">${esc(origSender)}：${esc(String(origText).slice(0, 60))}</div>
+        <div class="flex flex-col divide-y rounded-xl border overflow-hidden" style="border-color:var(--line)">
+          ${targets.map(t => `
+            <button type="button" data-fwd-to="${esc(t.id)}" class="w-full px-3.5 py-2.5 flex items-center justify-between bg-[var(--bg-card)] text-left">
+              <span class="text-[14px] font-medium">${esc(t.name)}</span>
+              <span class="text-[12px]" style="color:var(--green-dark)">发送 ›</span>
+            </button>`).join('')}
+        </div>
+      </div>`);
+    $('modalRoot').querySelectorAll('[data-fwd-to]').forEach(b => {
+      b.onclick = () => {
+        const tid = b.dataset.fwdTo;
+        closeModal();
+        openChat(tid);
+        setTimeout(() => {
+          window.sendUserMessage({ type: 'forward', fwd: { fromChat, origSender, origText: String(origText).slice(0, 140) } });
+        }, 120);
+      };
+    });
+  }
+
+  /* =========================================================================
+     八、个人状态小气泡 + 迟川绩效小本本 & 门禁打卡 + 我的收藏夹
+     ========================================================================= */
+  window.openStatusModal = function () {
+    ensureFunStores();
+    SFX.tap();
+    const presets = [
+      ['🐱', '撸汤圆中'], ['☕', '喝41℃温牛奶'], ['📝', '给迟川记绩效中'],
+      ['🍰', '吃原味栗子蛋糕'], ['🌧', '听雨发呆'], ['📚', '认真学习中'],
+      ['😴', '犯困摸鱼'], ['✨', '今天心情超好']
+    ];
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">设置我的微信状态</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <div class="text-[12px]" style="color:var(--text-sub)">挂上状态后，迟川和好友聊天时会注意到你此刻的心情和动态～</div>
+        <div class="flex flex-wrap gap-2">
+          ${presets.map(([em, tx]) => `<button type="button" data-st-p="${em}|${tx}" class="px-3 py-1.5 rounded-full text-[12.5px] bg-[var(--bg-page)]">${em} ${tx}</button>`).join('')}
+        </div>
+        <div class="flex gap-2">
+          <input id="stEm" class="wx-inp w-16 text-center" value="${esc(ST.userStatus.emoji || '✨')}" placeholder="✨" />
+          <input id="stTx" class="wx-inp flex-1" value="${esc(ST.userStatus.text || '')}" placeholder="自定义状态（如：在御园窝沙发）" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="stClear" class="wx-btn-soft">结束状态</button>
+          <button type="button" id="stSave" class="wx-btn-green">挂上状态 ✦</button>
+        </div>
+      </div>`);
+    $('modalRoot').querySelectorAll('[data-st-p]').forEach(b => {
+      b.onclick = () => { const [em, tx] = b.dataset.stP.split('|'); $('stEm').value = em; $('stTx').value = tx; };
+    });
+    $('stClear').onclick = () => { ST.userStatus = { emoji: '', text: '', updatedAt: 0 }; saveST(); closeModal(); renderMain(); toast('已结束个人状态'); };
+    $('stSave').onclick = () => {
+      const tx = $('stTx').value.trim();
+      if (!tx) return toast('请先填个状态文字哦');
+      ST.userStatus = { emoji: $('stEm').value.trim() || '✨', text: tx, updatedAt: Date.now() };
+      saveST(); closeModal(); SFX.soft(); renderMain(); toast(`状态已更新：${ST.userStatus.emoji} ${tx}`);
+    };
+  };
+
+  window.openPerfScoreModal = function () {
+    ensureFunStores();
+    SFX.tap();
+    const paint = () => {
+      const pf = ST.perfScore;
+      const quickOps = [
+        [5, '准点回御园做晚饭'], [3, '温牛奶刚好41℃'], [2, '今天特别乖巧听话'],
+        [-2, '把汤圆锁在主卧门外'], [-3, '工作太拼差点超门禁'], [-1, '暗戳戳吃醋嘴硬']
+      ];
+      openModal(`
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <strong class="text-[15px]">📒 迟川绩效小本本 & 门禁</strong>
+            <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">关闭</button>
+          </div>
+          <div class="rounded-xl p-3.5 flex items-center justify-between" style="background:linear-gradient(135deg,#1d1924,#382835);color:#f7e4c6">
+            <div>
+              <div class="text-[11px] opacity-80">本月绩效考核分（实时同步给迟川）</div>
+              <div class="text-[28px] font-bold mt-0.5 tabular-nums">${pf.score} <span class="text-[13px] font-normal">分</span></div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] opacity-80">御园门禁</div>
+              <button type="button" id="pfToggleCurfew" class="mt-1 px-2.5 py-1 rounded-full text-[12px] font-semibold" style="background:rgba(247,228,198,0.18)">晚 ${esc(pf.curfew)} ⇄</button>
+            </div>
+          </div>
+
+          <button type="button" id="pfCheckBtn" class="wx-btn-green">🚨 立刻发微信查岗（门禁打卡）</button>
+
+          <div class="grid grid-cols-2 gap-1.5">
+            ${quickOps.map(([d, r]) => `<button type="button" data-pf-q="${d}|${esc(r)}" class="px-2.5 py-2 rounded-lg text-[11.5px] text-left bg-[var(--bg-page)]"><strong style="color:${d > 0 ? 'var(--green-dark)' : '#fa5151'}">${d > 0 ? '+' + d : d}</strong> ${esc(r)}</button>`).join('')}
+          </div>
+
+          <div class="flex gap-1.5">
+            <input id="pfDelta" type="number" class="wx-inp w-20 text-center" value="2" placeholder="+/-分" />
+            <input id="pfReason" class="wx-inp flex-1" placeholder="自定义加减分理由…" />
+            <button type="button" id="pfAddCustom" class="wx-pill-green px-3">记一笔</button>
+          </div>
+
+          <div class="flex flex-col gap-1.5 max-h-40 overflow-y-auto no-sb">
+            ${(pf.logs || []).map((l, i) => `
+              <div class="px-3 py-2 rounded-lg bg-[var(--bg-page)] flex items-center justify-between text-[12px]">
+                <div class="min-w-0 flex-1">
+                  <strong style="color:${l.delta > 0 ? 'var(--green-dark)' : '#fa5151'}">${l.delta > 0 ? '+' + l.delta : l.delta}分</strong>
+                  <span class="ml-1">${esc(l.reason)}</span>
+                  <div class="text-[10px]" style="color:var(--text-dim)">${esc(l.time)}</div>
+                </div>
+                <button type="button" data-pf-rm="${i}" class="text-[11px] pl-2" style="color:var(--text-dim)">删</button>
+              </div>`).join('')}
+          </div>
+        </div>`);
+
+      const addLog = (delta, reason) => {
+        pf.score += delta;
+        pf.logs.unshift({ id: 'pf_' + Date.now(), delta, reason, time: `${new Date().getMonth() + 1}/${new Date().getDate()} ${fmtHM(Date.now())}` });
+        if (pf.logs.length > 30) pf.logs.pop();
+        saveST(); SFX.soft(); paint();
+        toast(`已记入小本本：${delta > 0 ? '+' : ''}${delta}分（当前 ${pf.score} 分）`);
+      };
+
+      $('pfToggleCurfew').onclick = () => { pf.curfew = pf.curfew === '21:30' ? '22:00' : '21:30'; saveST(); paint(); };
+      $('pfCheckBtn').onclick = () => {
+        closeModal();
+        openChat('chichuan');
+        setTimeout(() => {
+          window.sendUserMessage({ type: 'text', text: `【绩效本查岗】晚${pf.curfew}门禁快到了，迟总现在在哪里呀？目前本月绩效分 ${pf.score} 分，表现好就给你加分哦～` });
+        }, 120);
+      };
+      $('modalRoot').querySelectorAll('[data-pf-q]').forEach(b => {
+        b.onclick = () => { const [d, r] = b.dataset.pfQ.split('|'); addLog(Number(d), r); };
+      });
+      $('pfAddCustom').onclick = () => {
+        const d = Number($('pfDelta').value);
+        const r = $('pfReason').value.trim();
+        if (!d || !r) return toast('请填分数（如 3 或 -2）和理由');
+        addLog(d, r);
+      };
+      $('modalRoot').querySelectorAll('[data-pf-rm]').forEach(b => {
+        b.onclick = () => {
+          const i = Number(b.dataset.pfRm);
+          const item = pf.logs[i];
+          if (item) { pf.score -= item.delta; pf.logs.splice(i, 1); saveST(); paint(); }
+        };
+      });
+    };
+    paint();
+  };
+
+  window.openFavoritesModal = function () {
+    ensureFunStores();
+    SFX.tap();
+    const paint = () => {
+      openModal(`
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <strong class="text-[15px]">⭐ 我的收藏 (${ST.favorites.length})</strong>
+            <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">关闭</button>
+          </div>
+          <div class="text-[11.5px]" style="color:var(--text-sub)">在聊天里长按任意气泡即可将甜言蜜语或金句存入这里</div>
+          ${ST.favorites.length ? `<div class="flex flex-col gap-2 max-h-80 overflow-y-auto no-sb">
+            ${ST.favorites.map((f, i) => `
+              <div class="p-3 rounded-xl bg-[var(--bg-page)] flex flex-col gap-1.5">
+                <div class="flex items-center justify-between text-[11px]" style="color:var(--text-dim)">
+                  <span><strong style="color:var(--wx-blue)">${esc(f.sender)}</strong> · 来自 ${esc(f.source)}</span>
+                  <button type="button" data-fav-rm="${i}" style="color:#fa5151">移出</button>
+                </div>
+                <div class="text-[13.5px] leading-relaxed whitespace-pre-wrap">${esc(f.text)}</div>
+                ${f.photoUrl ? `<img src="${f.photoUrl}" class="max-h-32 rounded object-cover" />` : ''}
+                <div class="text-[10px]" style="color:var(--text-dim)">${esc(f.time)}</div>
+              </div>`).join('')}
+          </div>` : `<div class="py-10 text-center text-[13px]" style="color:var(--text-dim)">还没有收藏记录，去聊天里长按一条喜欢的句子试试吧～</div>`}
+        </div>`);
+      $('modalRoot').querySelectorAll('[data-fav-rm]').forEach(b => {
+        b.onclick = () => { ST.favorites.splice(Number(b.dataset.favRm), 1); saveST(); paint(); };
+      });
+    };
+    paint();
+  };
+
+  /* =========================================================================
+     九、「分享位置」地图卡片 & 「一起听歌」黑胶音乐卡片
+     ========================================================================= */
+  window.openLocationModal = function () {
+    SFX.tap();
+    const places = [
+      ['上海 · 御园独栋别墅', '地暖常开的温暖小家'],
+      ['上海 · 锦江路手作甜品', '刚出炉的原味栗子蛋糕'],
+      ['上海 · 新岚能源大厦', '陆家嘴金融城顶层'],
+      ['上海 · 外滩江畔', '十一月底初冬江风'],
+      ['伦敦 · 泰特现代美术馆', '泰晤士河南岸']
+    ];
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">📍 分享微信位置</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <div class="flex flex-col gap-1.5">
+          ${places.map(([n, a]) => `<button type="button" data-loc-p="${esc(n)}|${esc(a)}" class="px-3 py-2 rounded-lg bg-[var(--bg-page)] text-left"><div class="text-[13.5px] font-medium">${esc(n)}</div><div class="text-[11px]" style="color:var(--text-dim)">${esc(a)}</div></button>`).join('')}
+        </div>
+        <input id="locName" class="wx-inp" placeholder="或输入任意自定义地点名…" />
+        <input id="locAddr" class="wx-inp" placeholder="补充小字描述（选填）" />
+        <button type="button" id="locSend" class="wx-btn-green">发送位置卡片</button>
+      </div>`);
+    const doSend = (name, addr) => {
+      closeModal(); RT.drawer = null;
+      window.sendUserMessage({ type: 'location', loc: { name, addr: addr || '当前位置' } });
+    };
+    $('modalRoot').querySelectorAll('[data-loc-p]').forEach(b => {
+      b.onclick = () => { const [n, a] = b.dataset.locP.split('|'); doSend(n, a); };
+    });
+    $('locSend').onclick = () => {
+      const n = $('locName').value.trim();
+      if (!n) return toast('请先选择或填写地点');
+      doSend(n, $('locAddr').value.trim());
+    };
+  };
+
+  window.openMusicModal = function () {
+    SFX.tap();
+    const songs = [
+      ['Clair de Lune（月光）', 'Claude Debussy'],
+      ['Fly Me to the Moon', 'Frank Sinatra'],
+      ['晴天', '周杰伦'],
+      ['La Vie En Rose', 'Édith Piaf'],
+      ['Rainy Night in Soho', 'The Pogues']
+    ];
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">🎵 分享音乐 / 一起听</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <div class="flex flex-col gap-1.5">
+          ${songs.map(([t, a]) => `<button type="button" data-mus-p="${esc(t)}|${esc(a)}" class="px-3 py-2 rounded-lg bg-[var(--bg-page)] flex items-center justify-between text-left"><span class="text-[13.5px] font-medium">${esc(t)}</span><span class="text-[11.5px]" style="color:var(--text-dim)">${esc(a)}</span></button>`).join('')}
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="musTitle" class="wx-inp" placeholder="歌名" />
+          <input id="musArt" class="wx-inp" placeholder="歌手" />
+        </div>
+        <input id="musNote" class="wx-inp" placeholder="附言（如：初冬晚上听这首超舒服）" />
+        <button type="button" id="musSend" class="wx-btn-green">发送音乐卡片</button>
+      </div>`);
+    $('modalRoot').querySelectorAll('[data-mus-p]').forEach(b => {
+      b.onclick = () => { const [t, a] = b.dataset.musP.split('|'); $('musTitle').value = t; $('musArt').value = a; };
+    });
+    $('musSend').onclick = () => {
+      const title = $('musTitle').value.trim();
+      if (!title) return toast('请先选一首歌或填歌名');
+      const artist = $('musArt').value.trim() || '未知歌手';
+      const note = $('musNote').value.trim();
+      closeModal(); RT.drawer = null;
+      window.sendUserMessage({ type: 'music', music: { title, artist, note } });
+    };
+  };
+
+  /* =========================================================================
+     十、微信「语音通话」连麦界面 + 缩成小绿条浮窗
+     ========================================================================= */
+  const CALL = { active: false, minimized: false, chatId: 'chichuan', personId: 'chichuan', sec: 0, timer: null, status: 'calling', lines: [], busy: false };
+
+  function fmtCallDur(sec) {
+    return `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
+  }
+
+  function renderVoiceCallUI() {
+    let layer = document.getElementById('wxCallLayer');
+    let floatPill = document.getElementById('wxCallFloat');
+    if (!CALL.active) {
+      if (layer) layer.remove();
+      if (floatPill) floatPill.remove();
+      return;
+    }
+    const shell = $('phoneShell') || document.body;
+    const p = getPersonInfo(CALL.personId);
+
+    if (CALL.minimized) {
+      if (layer) layer.classList.add('hidden');
+      if (!floatPill) {
+        floatPill = document.createElement('button');
+        floatPill.id = 'wxCallFloat';
+        floatPill.type = 'button';
+        floatPill.className = 'wx-call-float';
+        shell.appendChild(floatPill);
+      }
+      floatPill.innerHTML = `<span>📞</span><span>${CALL.status === 'connected' ? fmtCallDur(CALL.sec) : '呼叫中'}</span>`;
+      floatPill.onclick = () => { SFX.tap(); CALL.minimized = false; renderVoiceCallUI(); };
+      return;
+    }
+
+    if (floatPill) floatPill.remove();
+    if (!layer) {
+      layer = document.createElement('section');
+      layer.id = 'wxCallLayer';
+      layer.className = 'wx-call-layer';
+      shell.appendChild(layer);
+    }
+    layer.classList.remove('hidden');
+
+    const draft = document.getElementById('callInp') ? document.getElementById('callInp').value : '';
+    layer.innerHTML = `
+      <div class="flex items-center justify-between">
+        <button type="button" id="callMinBtn" class="px-2.5 py-1 rounded-full text-[12px] text-white/85" style="background:rgba(255,255,255,0.12)">↙ 浮窗</button>
+        <span class="text-[12.5px] text-white/75 tabular-nums">${CALL.status === 'connected' ? `通话中 · ${fmtCallDur(CALL.sec)}` : '正在等待对方接受邀请…'}</span>
+        <div class="w-14"></div>
+      </div>
+
+      <div class="flex flex-col items-center mt-8">
+        <div class="wx-call-pulse">${personAvHTML(p.id, 'lg', false)}</div>
+        <div class="text-[20px] font-semibold mt-4">${esc(p.name)}</div>
+        <div class="text-[12px] text-white/60 mt-1">${CALL.busy ? '对方正在说话…' : (CALL.status === 'connected' ? '微信高清语音连麦中' : '嘟… 嘟…')}</div>
+      </div>
+
+      <div id="callSubScroll" class="flex-1 min-h-0 overflow-y-auto no-sb my-5 flex flex-col gap-2.5 px-1">
+        ${CALL.lines.map(l => `
+          <div class="flex ${l.me ? 'justify-end' : 'justify-start'}">
+            <div class="max-w-[82%] px-3.5 py-2 rounded-2xl text-[13.5px] leading-relaxed" style="background:${l.me ? 'rgba(7,193,96,0.28)' : 'rgba(255,255,255,0.12)'}">
+              ${esc(l.text)}
+            </div>
+          </div>`).join('')}
+      </div>
+
+      <div class="flex flex-col gap-2.5">
+        <div class="flex gap-1.5 overflow-x-auto no-sb">
+          ${['喂，听得到吗？', '突然想听你声音了', '你在干嘛呢'].map(q => `<button type="button" data-call-q="${q}" class="px-3 py-1 rounded-full text-[11.5px] text-white/85 flex-shrink-0" style="background:rgba(255,255,255,0.12)">${q}</button>`).join('')}
+        </div>
+        <form id="callForm" class="flex items-center gap-2">
+          <input id="callInp" class="flex-1 px-3.5 py-2 rounded-full text-[13.5px] text-white outline-none" style="background:rgba(255,255,255,0.14)" autocomplete="off" placeholder="开口说点什么…" value="${esc(draft)}" />
+          <button type="submit" class="px-4 py-2 rounded-full text-[13px] font-semibold text-white" style="background:#07c160">说</button>
+        </form>
+        <div class="flex justify-center pt-1">
+          <button type="button" id="callHangup" class="w-14 h-14 rounded-full flex items-center justify-center text-[22px] text-white shadow-lg" style="background:#fa5151">📵</button>
+        </div>
+      </div>`;
+
+    const sc = document.getElementById('callSubScroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+
+    document.getElementById('callMinBtn').onclick = () => { SFX.tap(); CALL.minimized = true; renderVoiceCallUI(); };
+    document.getElementById('callHangup').onclick = () => endVoiceCall();
+    layer.querySelectorAll('[data-call-q]').forEach(b => { b.onclick = () => sendCallLine(b.dataset.callQ); });
+    document.getElementById('callForm').onsubmit = e => {
+      e.preventDefault();
+      const inp = document.getElementById('callInp');
+      const v = inp.value.trim();
+      if (!v) return;
+      inp.value = '';
+      sendCallLine(v);
+    };
+  }
+
+  async function sendCallLine(text) {
+    if (!CALL.active || CALL.busy) return;
+    SFX.tap();
+    CALL.lines.push({ me: true, text });
+    CALL.busy = true;
+    renderVoiceCallUI();
+
+    const p = getPersonInfo(CALL.personId);
+    let reply = CALL.personId === 'chichuan'
+      ? `听得很清楚，${ST.friend.callMe}。你那边怎么这么安静，是不是窝在沙发里？`
+      : `听得见听得见，信号挺清楚的，怎么啦？`;
+
+    if (isApiReady()) {
+      try {
+        const sys = CALL.personId === 'chichuan'
+          ? window.buildSystemPrompt(text)
+          : window.buildContactSystemPrompt((ST.contacts || []).find(c => c.id === CALL.personId) || p);
+        const hist = CALL.lines.slice(-8).map(l => `${l.me ? ST.user.name : p.name}: ${l.text}`).join('\n');
+        const j = await callAPI({
+          systemPrompt: sys + '\n【正在微信实时语音通话中】请用极其自然温柔的真实通话口语回应 1~2 句（12~38字），严禁写动作括号或旁白。',
+          userPrompt: `通话上下文：\n${hist}\n请以「${p.name}」的电话口吻自然接话，返回JSON：{"bubbles":["通话回复"]}`,
+          temperature: 0.78
+        });
+        if (j?.bubbles?.[0]) reply = String(j.bubbles[0]).trim();
+        else if (j?.r) reply = String(j.r).trim();
+      } catch {}
+    }
+
+    if (!CALL.active) return;
+    CALL.busy = false;
+    CALL.lines.push({ me: false, text: reply });
+    SFX.soft();
+    renderVoiceCallUI();
+  }
+
+  window.startVoiceCall = function () {
+    if (CALL.active) { CALL.minimized = false; renderVoiceCallUI(); return; }
+    const sess = getChatSession(RT.activeChatId);
+    const personId = sess.kind === 'group' ? 'chichuan' : sess.id;
+    CALL.active = true;
+    CALL.minimized = false;
+    CALL.chatId = sess.kind === 'group' ? 'chichuan' : sess.id;
+    CALL.personId = personId;
+    CALL.sec = 0;
+    CALL.status = 'calling';
+    CALL.busy = false;
+    CALL.lines = [];
+    RT.drawer = null;
+    if (RT.chatOpen) window.renderChat(false);
+    renderVoiceCallUI();
+
+    SFX.soft();
+    setTimeout(() => {
+      if (!CALL.active) return;
+      CALL.status = 'connected';
+      const p = getPersonInfo(personId);
+      const hello = personId === 'chichuan'
+        ? `喂？怎么突然打语音过来了，${ST.friend.callMe}？`
+        : personId === 'chenxu' ? '喂小琰，啥指示？说吧哥听着呢。'
+        : personId === 'linjiahao' ? '喂妹妹！刚戴上耳机，听得见吗？'
+        : personId === 'lily' ? '喂宝贝！！听到你声音好开心呀～'
+        : '喂迟琰，信号还不错，最近怎么样？';
+      CALL.lines.push({ me: false, text: hello });
+      SFX.msg();
+      renderVoiceCallUI();
+
+      clearInterval(CALL.timer);
+      CALL.timer = setInterval(() => {
+        if (!CALL.active) return;
+        CALL.sec += 1;
+        if (CALL.minimized) {
+          const fp = document.getElementById('wxCallFloat');
+          if (fp) fp.innerHTML = `<span>📞</span><span>${fmtCallDur(CALL.sec)}</span>`;
+        } else {
+          const hdr = document.querySelector('#wxCallLayer .tabular-nums');
+          if (hdr) hdr.textContent = `通话中 · ${fmtCallDur(CALL.sec)}`;
+        }
+      }, 1000);
+    }, 1500);
+  };
+
+  function endVoiceCall() {
+    clearInterval(CALL.timer);
+    const durText = fmtCallDur(Math.max(1, CALL.sec));
+    const targetChat = CALL.chatId;
+    const wasConnected = CALL.status === 'connected';
+    CALL.active = false;
+    CALL.minimized = false;
+    renderVoiceCallUI();
+    SFX.tap();
+
+    if (wasConnected) {
+      const sess = getChatSession(targetChat);
+      sess.msgs.push({ id: 'call_' + Date.now(), side: 'me', type: 'call', durText, ts: Date.now() });
+      saveST();
+      if (RT.chatOpen && RT.activeChatId === targetChat) window.renderChat(true);
+      else renderMain();
+      toast(`语音通话已结束（${durText}）`);
+    }
+  }
+
+  /* =========================================================================
+     十一、核心渲染挂钩（支持全部新卡片 + 16 宫格 `+` 抽屉 + 引用 + 长按 + 拍一拍）
+     ========================================================================= */
+  const _origRenderMsg = window.renderChatMsgHTML;
+  window.renderChatMsgHTML = function (m, idx, prevTs, sess) {
+    const showTime = !prevTs || ((m.ts || 0) - prevTs > 300000);
+    const timeBar = showTime ? `<div class="time-sep">${esc(fmtHM(m.ts))}</div>` : '';
+    const checked = RT.batchSel.has(m.id);
+    const bCls = RT.batchMode ? `batch-row ${checked ? 'checked' : ''}` : '';
+    const bDot = RT.batchMode ? `<span class="batch-dot">✓</span>` : '';
+
+    // 拍一拍提示
+    if (m.type === 'pat') {
+      const label = m.targetId === 'me'
+        ? `你拍了拍<strong>自己</strong>${esc(m.suffix || '')}`
+        : `你拍了拍<strong>“${esc(m.targetName || '')}”</strong>${esc(m.suffix || '')}`;
+      return `${timeBar}<div class="wx-sys-line ${bCls}" data-mid="${m.id}">${bDot}${label}</div>`;
+    }
+
+    // 撤回消息（可偷看原话）
+    if (m.type === 'recalled') {
+      const who = m.senderName || sess.name;
+      const inner = m.peeked
+        ? `偷看已撤回（${esc(who)}）：「${esc(m.text || '')}」`
+        : `${esc(who)} 撤回了一条消息<span class="peek-link">轻触偷看</span>`;
+      return `${timeBar}<button type="button" class="wx-recalled-pill ${bCls}" data-mid="${m.id}" data-peek-rec="${m.id}">${bDot}${inner}</button>`;
+    }
+
+    // 自定义富卡片类型：红包 / 位置 / 音乐 / 转发 / 语音通话记录
+    if (['redpacket', 'location', 'music', 'forward', 'call'].includes(m.type)) {
+      const isMe = m.side === 'me';
+      const senderKey = isMe ? 'me' : (sess.kind === 'group' ? (m.senderId || 'chichuan') : sess.id);
+      const senderInfo = getPersonInfo(senderKey);
+      let card = '';
+
+      if (m.type === 'redpacket' && m.rp) {
+        const rp = m.rp;
+        const done = (rp.claims || []).length >= rp.count || (rp.claims || []).some(c => c.id === 'me');
+        const sub = (rp.claims || []).length >= rp.count ? '已被领完' : ((rp.claims || []).some(c => c.id === 'me') ? '已领取' : '领取红包');
+        card = `
+          <button type="button" class="wx-rp-card ${done ? 'done' : ''}" data-open-rp="${m.id}">
+            <div class="wx-rp-top">
+              <div class="wx-rp-ico">¥</div>
+              <div class="min-w-0 flex-1">
+                <div class="text-[14px] font-medium truncate">${esc(rp.blessing || '恭喜发财')}</div>
+                <div class="text-[11px] opacity-90 mt-0.5">${sub}</div>
+              </div>
+            </div>
+            <div class="wx-rp-ft">微信红包${rp.count > 1 ? ` · 拼手气(${rp.claims.length}/${rp.count})` : ''}</div>
+          </button>`;
+      } else if (m.type === 'location' && m.loc) {
+        card = `
+          <div class="wx-loc-card">
+            <div class="px-3 py-2">
+              <div class="text-[13.5px] font-semibold truncate">${esc(m.loc.name)}</div>
+              <div class="text-[11px] truncate mt-0.5" style="color:var(--text-dim)">${esc(m.loc.addr || '')}</div>
+            </div>
+            <svg viewBox="0 0 240 84" class="w-full h-[76px] block" xmlns="http://www.w3.org/2000/svg">
+              <rect width="240" height="84" fill="#eef3ee"/>
+              <path d="M0 24 L240 16 M0 60 L240 50 M72 0 L86 84 M168 0 L156 84" stroke="#ffffff" stroke-width="6"/>
+              <path d="M22 0 L48 84 M198 0 L216 84" stroke="#dde7dd" stroke-width="3"/>
+              <circle cx="120" cy="40" r="14" fill="rgba(7,193,96,0.2)"/>
+              <circle cx="120" cy="40" r="6" fill="#07c160" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>`;
+      } else if (m.type === 'music' && m.music) {
+        const playing = _playingMusicId === m.id;
+        card = `
+          <button type="button" class="wx-music-card" data-play-mus="${m.id}">
+            <div class="wx-vinyl ${playing ? 'playing' : ''}"><span class="text-[10px] text-white">${playing ? '❚❚' : '▶'}</span></div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13.5px] font-semibold truncate">${esc(m.music.title)}</div>
+              <div class="text-[11px] truncate mt-0.5" style="color:var(--text-sub)">${esc(m.music.artist)}${playing ? ' · 一起听中 ♪' : ''}</div>
+              ${m.music.note ? `<div class="text-[10.5px] truncate mt-0.5" style="color:var(--text-dim)">${esc(m.music.note)}</div>` : ''}
+            </div>
+          </button>`;
+      } else if (m.type === 'forward' && m.fwd) {
+        card = `
+          <div class="wx-fwd-card">
+            <div class="text-[13px] font-semibold truncate">${esc(m.fwd.fromChat)}的聊天记录</div>
+            <div class="text-[12px] mt-1.5 pb-2 line-clamp-3" style="color:var(--text-sub);border-bottom:0.5px solid var(--line)">
+              ${esc(m.fwd.origSender)}：${esc(m.fwd.origText)}
+            </div>
+            <div class="text-[10.5px] pt-1" style="color:var(--text-dim)">聊天记录</div>
+          </div>`;
+      } else if (m.type === 'call') {
+        card = `<div class="bub ${isMe ? 'me' : 'him'} flex items-center gap-1.5"><span>📞</span><span>语音通话 ${esc(m.durText || '')}</span></div>`;
+      }
+
+      const quoteHTML = m.quote ? `<div class="wx-quote-chip">${esc(m.quote.senderName)}：${esc(m.quote.preview)}</div>` : '';
+      return `${timeBar}
+        <div class="m-row ${isMe ? 'me' : 'him'} ${bCls}" data-mid="${m.id}">
+          ${bDot}
+          ${personAvHTML(senderKey, 'sm', !RT.batchMode)}
+          <div class="m-col">
+            ${!isMe && sess.kind === 'group' ? `<div class="m-sender-lbl">${esc(m.senderName || senderInfo.name)}</div>` : ''}
+            ${card}${quoteHTML}
+          </div>
+        </div>`;
+    }
+
+    // 标准消息：沿用原渲染，并在有引用时插入微信灰底引用条
+    let html = _origRenderMsg(m, idx, prevTs, sess);
+    if (m.quote && m.quote.preview) {
+      const qHtml = `<div class="wx-quote-chip">${esc(m.quote.senderName)}：${esc(m.quote.preview)}</div>`;
+      html = html.replace(/<\/div>\s*<\/div>\s*$/, `${qHtml}</div></div>`);
+    }
+    return html;
+  };
+
+  // 升级「+」功能抽屉（完整保留全部 8 个原按钮 ID，新增 8 项好玩入口）
+  const _origRenderDrawer = window.renderChatDrawerHTML;
+  window.renderChatDrawerHTML = function () {
+    if (RT.drawer !== 'plus') return _origRenderDrawer();
+    const tiles = [
+      ['paPhoto', '🖼️', '相册发图'], ['paSelfie', '📸', '要TA自拍'], ['paCall', '📞', '语音通话'], ['paRedPacket', '🧧', '发红包'],
+      ['paLoc', '📍', '分享位置'], ['paMusic', '🎵', '一起听歌'], ['paScore', '📒', '绩效本'], ['paTf', '💸', '转账'],
+      ['paFav', '⭐', '收藏夹'], ['paRem', '⏰', 'TA的提醒'], ['paAddStk', '🩷', '收藏表情'], ['paPoke', '✨', '戳他找我'],
+      ['paBatch', '🗑️', '删记录'], ['paCfg', '⚙️', '好友配置'], ['paPat', '👋', '拍一拍'], ['paAv', '👥', '换头像']
+    ];
+    return `
+      <div class="drawer-body no-sb">
+        <div class="grid grid-cols-4 gap-y-3.5 gap-x-2 pt-1 pb-2">
+          ${tiles.map(([id, em, lbl]) => `
+            <button type="button" id="${id}" class="flex flex-col items-center gap-1">
+              <div class="w-[50px] h-[50px] rounded-xl bg-[var(--bg-card)] border flex items-center justify-center text-[21px]" style="border-color:var(--line)">${em}</div>
+              <span class="text-[11px]" style="color:var(--text-sub)">${lbl}</span>
+            </button>`).join('')}
+        </div>
+      </div>`;
+  };
+
+  // 拦截发送消息，自动带上当前选中的引用气泡
+  const _origSendUserMessage = window.sendUserMessage;
+  window.sendUserMessage = function (payload, visionUrl = null) {
+    if (RT._quoteMsg) {
+      payload = { ...payload, quote: { ...RT._quoteMsg } };
+      RT._quoteMsg = null;
+    }
+    return _origSendUserMessage(payload, visionUrl);
+  };
+
+  // 挂钩 renderChat：绑定双击拍一拍 + 新卡片点击 + 引用草稿栏 + 新「+」按钮
+  let _tapTimer = null, _lastTapTs = 0, _lastTapId = '';
+  const _prevRenderChat = window.renderChat;
+  window.renderChat = function (scrollToBottom = false) {
+    _prevRenderChat(scrollToBottom);
+    const chatLayer = $('chatLayer');
+    if (!chatLayer || RT.batchMode) return;
+    const sess = getChatSession(RT.activeChatId);
+
+    // 1) 引用草稿条（放在输入栏正上方）
+    if (RT._quoteMsg) {
+      const bar = chatLayer.querySelector('.chat-bar');
+      if (bar && !document.getElementById('wxQuoteDraft')) {
+        const qd = document.createElement('div');
+        qd.id = 'wxQuoteDraft';
+        qd.className = 'wx-quote-draft';
+        qd.innerHTML = `<span class="truncate">引用 ${esc(RT._quoteMsg.senderName)}：${esc(RT._quoteMsg.preview)}</span><button type="button" id="wxQuoteClr" class="px-1.5 text-[14px]">✕</button>`;
+        bar.parentElement.insertBefore(qd, bar);
+        document.getElementById('wxQuoteClr').onclick = () => { RT._quoteMsg = null; window.renderChat(false); };
+      }
+    }
+
+    // 2) 绑定新「+」面板动作
+    if (RT.drawer === 'plus') {
+      if ($('paCall')) $('paCall').onclick = () => window.startVoiceCall();
+      if ($('paRedPacket')) $('paRedPacket').onclick = () => window.openRedPacketModal();
+      if ($('paLoc')) $('paLoc').onclick = () => window.openLocationModal();
+      if ($('paMusic')) $('paMusic').onclick = () => window.openMusicModal();
+      if ($('paScore')) $('paScore').onclick = () => window.openPerfScoreModal();
+      if ($('paFav')) $('paFav').onclick = () => window.openFavoritesModal();
+      if ($('paPat')) $('paPat').onclick = () => window.openPatSettingsModal();
+      if ($('paAv')) $('paAv').onclick = () => window.openAllAvatarsModal();
+    }
+
+    // 3) 绑定撤回偷看 / 红包 / 音乐播放
+    chatLayer.querySelectorAll('[data-peek-rec]').forEach(btn => {
+      btn.onclick = () => {
+        const m = sess.msgs.find(x => x.id === btn.dataset.peekRec);
+        if (!m) return;
+        SFX.soft();
+        m.peeked = !m.peeked;
+        saveST();
+        window.renderChat(false);
+      };
+    });
+    chatLayer.querySelectorAll('[data-open-rp]').forEach(btn => {
+      btn.onclick = e => { if (_suppressNextClick) return; e.stopPropagation(); openRedPacketDetail(btn.dataset.openRp); };
+    });
+    chatLayer.querySelectorAll('[data-play-mus]').forEach(btn => {
+      btn.onclick = e => {
+        if (_suppressNextClick) return;
+        e.stopPropagation(); SFX.soft();
+        const mid = btn.dataset.playMus;
+        _playingMusicId = _playingMusicId === mid ? null : mid;
+        window.renderChat(false);
+        const m = sess.msgs.find(x => x.id === mid);
+        if (_playingMusicId && m?.music) toast(`正在和 ${sess.name} 一起听《${m.music.title}》♪`);
+      };
+    });
+
+    // 4) 绑定头像单击看朋友圈 / 双击拍一拍
+    chatLayer.querySelectorAll('[data-open-profile]').forEach(el => {
+      const key = el.dataset.openProfile;
+      el.onclick = e => {
+        e.stopPropagation(); e.preventDefault();
+        const now = Date.now();
+        if (_lastTapId === key && now - _lastTapTs < 330) {
+          clearTimeout(_tapTimer); _tapTimer = null; _lastTapTs = 0; _lastTapId = '';
+          performPat(key, el);
+        } else {
+          _lastTapTs = now; _lastTapId = key;
+          clearTimeout(_tapTimer);
+          _tapTimer = setTimeout(() => { _tapTimer = null; _lastTapTs = 0; _lastTapId = ''; openPersonalProfile(key); }, 270);
+        }
+      };
+    });
+  };
+
+  // 全局委托：聊天消息长按（430ms）& 右键菜单 → 弹出引用 / 转发 / 收藏 / 删除
+  let _lpTimer = null, _lpX = 0, _lpY = 0;
+  const chatEl = $('chatLayer');
+  if (chatEl) {
+    const startLP = (target, x, y) => {
+      if (RT.batchMode) return;
+      const col = target.closest && target.closest('.m-row .m-col');
+      const row = col && col.closest('.m-row[data-mid]');
+      if (!row) return;
+      _lpX = x; _lpY = y;
+      clearTimeout(_lpTimer);
+      _lpTimer = setTimeout(() => {
+        _suppressNextClick = true;
+        setTimeout(() => { _suppressNextClick = false; }, 380);
+        if (navigator.vibrate) { try { navigator.vibrate(18); } catch {} }
+        openMsgActionMenu(row.dataset.mid);
+      }, 430);
+    };
+    const cancelLP = () => { clearTimeout(_lpTimer); _lpTimer = null; };
+
+    chatEl.addEventListener('touchstart', e => { if (e.touches[0]) startLP(e.target, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    chatEl.addEventListener('touchmove', e => {
+      if (!_lpTimer || !e.touches[0]) return;
+      if (Math.hypot(e.touches[0].clientX - _lpX, e.touches[0].clientY - _lpY) > 10) cancelLP();
+    }, { passive: true });
+    chatEl.addEventListener('touchend', cancelLP, { passive: true });
+    chatEl.addEventListener('touchcancel', cancelLP, { passive: true });
+    chatEl.addEventListener('contextmenu', e => {
+      if (RT.batchMode) return;
+      const row = e.target.closest && e.target.closest('.m-row[data-mid]');
+      if (!row) return;
+      e.preventDefault();
+      openMsgActionMenu(row.dataset.mid);
+    });
+  }
+
+  /* =========================================================================
+     十二、在「微信列表」「我」「外观设置」中挂载全部新入口
+     ========================================================================= */
+  const _origRenderChats = window.renderChatsTab;
+  window.renderChatsTab = function () {
+    _origRenderChats();
+    ensureFunStores();
+    const h = new Date().getHours();
+    const statusMap = {
+      chichuan: h >= 9 && h < 18 ? '💼 办公中' : '🏠 御园居家',
+      chenxu: h >= 9 && h < 18 ? '📊 复盘中' : '☕ 摸鱼在线',
+      linjiahao: h >= 9 && h < 18 ? '💻 实习中' : '🍰 想蹭饭',
+      lily: '🇬🇧 伦敦',
+      johnny: '🎵 黑胶'
+    };
+    $('mainView')?.querySelectorAll('[data-open-chat]').forEach(row => {
+      const cid = row.dataset.openChat;
+      const tag = statusMap[cid];
+      if (!tag) return;
+      const nameSpan = row.querySelector('.text-\\[16px\\]');
+      if (nameSpan && !row.querySelector('.wx-mini-st')) {
+        const sp = document.createElement('span');
+        sp.className = 'wx-mini-st ml-1.5 text-[10px] px-1.5 py-0.5 rounded-full';
+        sp.style.cssText = 'background:var(--bg-page);color:var(--text-dim);font-weight:400';
+        sp.textContent = tag;
+        nameSpan.parentElement.insertBefore(sp, nameSpan.nextSibling);
+      }
+    });
+  };
+
+  const _origRenderMe = window.renderMeTab;
+  window.renderMeTab = function () {
+    _origRenderMe();
+    ensureFunStores();
+
+    // 1) 顶部个人名片插入微信同款「+ 状态」胶囊
+    const wxIdEl = $('mainView')?.querySelector('.wx-card .text-\\[12\\.5px\\]');
+    if (wxIdEl && !document.getElementById('meStatusPill')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'mt-2';
+      const hasSt = !!ST.userStatus.text;
+      wrap.innerHTML = `<button type="button" id="meStatusPill" class="wx-status-pill ${hasSt ? 'active' : ''}">${hasSt ? `${esc(ST.userStatus.emoji || '✨')} ${esc(ST.userStatus.text)}` : '+ 状态'}</button>`;
+      wxIdEl.parentElement.appendChild(wrap);
+      document.getElementById('meStatusPill').onclick = () => window.openStatusModal();
+    }
+
+    // 2) 在功能卡片里加入「绩效小本本」「我的收藏」「拍一拍设置」
+    const perBtn = $('mePersonas');
+    if (perBtn && perBtn.parentElement && !document.getElementById('mePerfRow')) {
+      const card1 = perBtn.parentElement;
+      const makeRow = (id, title, sub, fn) => {
+        const b = document.createElement('button');
+        b.id = id; b.type = 'button';
+        b.className = 'w-full px-4 py-3.5 flex items-center justify-between text-left';
+        b.innerHTML = `<div><div class="text-[15px]">${title}</div><div class="text-[11.5px] mt-0.5" style="color:var(--text-sub)">${sub}</div></div><span style="color:var(--text-dim)">›</span>`;
+        b.onclick = fn;
+        return b;
+      };
+      card1.insertBefore(
+        makeRow('mePerfRow', `📒 迟川绩效小本本（${ST.perfScore.score}分）`, `御园门禁 晚${ST.perfScore.curfew} · 随时加减分与查岗`, () => window.openPerfScoreModal()),
+        perBtn
+      );
+      card1.appendChild(
+        makeRow('meFavRow', `⭐ 我的收藏（${ST.favorites.length} 条）`, '聊天长按收藏的甜言蜜语与嘴炮金句', () => window.openFavoritesModal())
+      );
+    }
+
+    const themeBtn = $('meTheme');
+    if (themeBtn && themeBtn.parentElement && !document.getElementById('mePatRow')) {
+      const row = document.createElement('button');
+      row.id = 'mePatRow'; row.type = 'button';
+      row.className = 'w-full px-4 py-3.5 flex items-center justify-between text-left';
+      row.innerHTML = `<div><div class="text-[15px]">👋 拍一拍设置</div><div class="text-[11.5px] mt-0.5" style="color:var(--text-sub)">聊天双击头像拍一拍，可自定义全员后缀</div></div><span style="color:var(--text-dim)">›</span>`;
+      row.onclick = () => window.openPatSettingsModal();
+      themeBtn.parentElement.insertBefore(row, themeBtn.nextSibling);
+    }
+  };
+
+  const _origOpenTheme = window.openThemeModal;
+  if (typeof _origOpenTheme === 'function') {
+    window.openThemeModal = function () {
+      _origOpenTheme();
+      const sheet = $('modalRoot')?.querySelector('.modal-sheet > div');
+      if (!sheet) return;
+      if (!document.getElementById('tmAllAv')) {
+        const b = document.createElement('button');
+        b.id = 'tmAllAv'; b.type = 'button'; b.className = 'wx-btn-green';
+        b.textContent = '👥 统一更换全员头像（迟川/陈序/家豪/莉莉/乔尼）';
+        b.onclick = () => window.openAllAvatarsModal();
+        sheet.appendChild(b);
+      }
+      if (!document.getElementById('tmPatBtn')) {
+        const b = document.createElement('button');
+        b.id = 'tmPatBtn'; b.type = 'button'; b.className = 'wx-btn-soft';
+        b.textContent = '👋 自定义全员「拍一拍」文案';
+        b.onclick = () => window.openPatSettingsModal();
+        sheet.appendChild(b);
+      }
+    };
+  }
+
+  // 立即刷新当前停靠页面
+  if (RT.profileKey) window.renderPersonalProfile();
+  if (RT.chatOpen) window.renderChat(false);
+  else if (typeof window.renderMain === 'function') window.renderMain();
+})();
+</script>
 </body>
 </html>
