@@ -8344,5 +8344,15 @@ ${SMART_REALTIME_RULES}
   else if (typeof window.renderMain === 'function') window.renderMain();
 })();
 </script>
+<style>
+  /* 消除苹果桌面模式下重复叠加的顶部状态栏留白，还原原生微信 44px 顶栏比例 */
+  :root {
+    --sat: 0px !important;
+  }
+  .wx-hd {
+    padding: 8px 14px 8px !important;
+    min-height: 44px;
+  }
+</style>
 </body>
 </html>
