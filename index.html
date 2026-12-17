@@ -5707,5 +5707,724 @@ ${EVERYDAY_STYLE_RULES}
   }
 })();
 </script>
+<script>
+(function () {
+  if (window.__WX_V2_REALTIME_BRAIN_V1) return;
+  window.__WX_V2_REALTIME_BRAIN_V1 = true;
+
+  const WEEK_DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  const RECALL_OLD_RE = /昨天|昨晚|前天|上次|之前|那次|那件事|还记得|牛肋条|栗子蛋糕|汤圆/;
+  const GROUP_OPEN_Q_RE = /大家|你们|有人|谁在|是谁|出来|冒泡|上班|摸鱼|在干嘛|干嘛呢|都在/;
+
+  /* =========================================================================
+     一、真实时钟与物理空间感知（严格对齐手机当前本地时间 + 伦敦时差）
+     ========================================================================= */
+  function getNowClock() {
+    const d = new Date();
+    const h = d.getHours();
+    const m = d.getMinutes();
+    const dow = d.getDay();
+    const isWeekday = dow >= 1 && dow <= 5;
+    let period = '晚上';
+    if (h < 6) period = '凌晨';
+    else if (h < 9) period = '清晨';
+    else if (h < 11 || (h === 11 && m < 30)) period = '上午';
+    else if (h < 13 || (h === 13 && m < 30)) period = '中午';
+    else if (h < 17 || (h === 17 && m < 30)) period = '下午';
+    else if (h < 20) period = '傍晚';
+
+    // 伦敦时间（按 UTC+0 初冬 GMT 计算）
+    const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
+    const ld = new Date(utcMs);
+    const lh = ld.getHours();
+    let lPeriod = '晚上';
+    if (lh < 6) lPeriod = '凌晨';
+    else if (lh < 9) lPeriod = '清晨';
+    else if (lh < 12) lPeriod = '上午';
+    else if (lh < 14) lPeriod = '中午';
+    else if (lh < 18) lPeriod = '下午';
+
+    return {
+      dateObj: d,
+      hour: h,
+      min: m,
+      dow,
+      isWeekday,
+      period,
+      hm: `${pad2(h)}:${pad2(m)}`,
+      fullCN: `${d.getMonth() + 1}月${d.getDate()}日 ${WEEK_DAYS[dow]} ${pad2(h)}:${pad2(m)}（${period}）`,
+      londonHour: lh,
+      londonPeriod: lPeriod,
+      londonHM: `${pad2(lh)}:${pad2(ld.getMinutes())}`,
+      londonFullCN: `伦敦时间 ${pad2(lh)}:${pad2(ld.getMinutes())}（${lPeriod}）`
+    };
+  }
+
+  function getLiveContext(id) {
+    const c = getNowClock();
+    const h = c.hour;
+    const wd = c.isWeekday;
+
+    if (id === 'chichuan') {
+      if (wd && h >= 9 && h < 12) {
+        return { state: 'busy', label: '新岚办公/开会中', where: '上海新岚能源顶层办公室（正在上班，不在御园家里）', remote: true, busyProb: 0.14, groupProb: 0.62, delaySec: [14, 28] };
+      }
+      if (wd && h >= 12 && h < 14) {
+        return { state: 'free', label: '公司午休', where: '新岚能源顶层休息区/附近简餐（午休间隙，不在御园家里）', remote: true, busyProb: 0.05, groupProb: 0.72, delaySec: [10, 18] };
+      }
+      if (wd && h >= 14 && h < 18) {
+        return { state: 'busy', label: '新岚处理公务中', where: '新岚能源办公室/会议室（正在上班，不在御园家里）', remote: true, busyProb: 0.16, groupProb: 0.58, delaySec: [14, 28] };
+      }
+      if (h >= 18 && h < 19) {
+        return { state: 'free', label: '下班回御园路上', where: '刚下班回上海御园的路上或刚到家', remote: true, busyProb: 0.06, groupProb: 0.72, delaySec: [10, 18] };
+      }
+      if (h >= 1 && h < 7) {
+        return { state: 'sleep', label: '深夜休息中', where: '上海御园家中（深夜休息时段）', remote: false, busyProb: 0.22, groupProb: 0.35, delaySec: [16, 32] };
+      }
+      return { state: 'free', label: '御园居家 · 在线', where: '上海御园家中（居家陪伴或书房处理零碎邮件）', remote: false, busyProb: 0.04, groupProb: 0.72, delaySec: [8, 16] };
+    }
+
+    if (id === 'chenxu') {
+      if (wd && h >= 9 && h < 12) {
+        return { state: 'busy', label: '见客户/开会中', where: '陆家嘴写字楼/客户会议室（上午工作摸鱼看一眼手机）', remote: true, busyProb: 0.36, groupProb: 0.48, delaySec: [18, 40] };
+      }
+      if (wd && h >= 12 && h < 14) {
+        return { state: 'free', label: '午休喝咖啡', where: '公司楼下咖啡馆午休', remote: true, busyProb: 0.1, groupProb: 0.72, delaySec: [10, 20] };
+      }
+      if (wd && h >= 14 && h < 18) {
+        return { state: 'busy', label: '下午做战略复盘', where: '办公室看项目材料（抽空刷手机）', remote: true, busyProb: 0.38, groupProb: 0.46, delaySec: [18, 40] };
+      }
+      if (h >= 1 && h < 8) {
+        return { state: 'sleep', label: '休息中', where: '自己公寓睡觉', remote: true, busyProb: 0.62, groupProb: 0.15, delaySec: [30, 55] };
+      }
+      return { state: 'free', label: '在线', where: '自己公寓休息或外面和朋友小酌（不在御园）', remote: true, busyProb: 0.1, groupProb: 0.68, delaySec: [10, 20] };
+    }
+
+    if (id === 'linjiahao') {
+      if (wd && h >= 9 && h < 12) {
+        return { state: 'busy', label: '公司实习摸鱼中', where: '上海科技公司工位（上午实习上班，趁间隙摸鱼看微信）', remote: true, busyProb: 0.32, groupProb: 0.58, delaySec: [16, 36] };
+      }
+      if (wd && h >= 12 && h < 14) {
+        return { state: 'free', label: '公司食堂午休', where: '科技公司食堂/工位午休', remote: true, busyProb: 0.08, groupProb: 0.78, delaySec: [8, 18] };
+      }
+      if (wd && h >= 14 && h < 18) {
+        return { state: 'busy', label: '实习改需求中', where: '上海科技公司工位实习（忙里偷闲刷群）', remote: true, busyProb: 0.36, groupProb: 0.52, delaySec: [18, 38] };
+      }
+      if (h >= 1 && h < 8) {
+        return { state: 'sleep', label: '睡觉中', where: '自己租住公寓睡觉', remote: true, busyProb: 0.65, groupProb: 0.15, delaySec: [30, 55] };
+      }
+      return { state: 'free', label: '下班在线', where: '下班路上或自己公寓（不在御园）', remote: true, busyProb: 0.08, groupProb: 0.74, delaySec: [10, 18] };
+    }
+
+    if (id === 'lily') {
+      if (c.londonHour >= 0 && c.londonHour < 8) {
+        return { state: 'sleep', label: `伦敦 ${c.londonHM} · 睡觉中`, where: `英国伦敦住处（${c.londonFullCN}，正在睡觉）`, remote: true, busyProb: 0.65, groupProb: 0.2, delaySec: [32, 60] };
+      }
+      if (c.londonHour >= 9 && c.londonHour < 17) {
+        return { state: 'busy', label: `伦敦 ${c.londonHM} · 外出中`, where: `英国伦敦（${c.londonFullCN}，出门逛街/看展/喝下午茶）`, remote: true, busyProb: 0.25, groupProb: 0.5, delaySec: [16, 34] };
+      }
+      return { state: 'free', label: `伦敦 ${c.londonHM} · 在线`, where: `英国伦敦住处（${c.londonFullCN}，空闲刷手机）`, remote: true, busyProb: 0.08, groupProb: 0.75, delaySec: [10, 18] };
+    }
+
+    if (id === 'johnny') {
+      if (c.londonHour >= 0 && c.londonHour < 8) {
+        return { state: 'sleep', label: `伦敦 ${c.londonHM} · 休息中`, where: `英国伦敦住处（${c.londonFullCN}，深夜休息）`, remote: true, busyProb: 0.7, groupProb: 0.15, delaySec: [35, 65] };
+      }
+      if (wd && c.londonHour >= 9 && c.londonHour < 18) {
+        return { state: 'busy', label: `伦敦 ${c.londonHM} · 工作中`, where: `英国伦敦工作地点（${c.londonFullCN}，工作中）`, remote: true, busyProb: 0.45, groupProb: 0.35, delaySec: [22, 46] };
+      }
+      return { state: 'free', label: `伦敦 ${c.londonHM} · 空闲`, where: `英国伦敦住处（${c.londonFullCN}，听唱片或喝咖啡）`, remote: true, busyProb: 0.12, groupProb: 0.65, delaySec: [12, 22] };
+    }
+
+    return { state: 'free', label: '在线', where: '日常外出或居家', remote: true, busyProb: 0.1, groupProb: 0.6, delaySec: [10, 20] };
+  }
+
+  /* =========================================================================
+     二、空白时间自动切场器（超过 90 分钟或跨天，彻底隔离旧剧情防犯傻！）
+     ========================================================================= */
+  function formatMsgStamp(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    const n = new Date();
+    const sod = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diffDays = Math.round((sod(n) - sod(d)) / 86400000);
+    const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    if (diffDays === 0) return `今天 ${hm}`;
+    if (diffDays === 1) return `昨天 ${hm}`;
+    if (diffDays === 2) return `前天 ${hm}`;
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+  }
+
+  function formatGapCN(ms) {
+    const mins = Math.max(1, Math.round(ms / 60000));
+    if (mins < 60) return `${mins}分钟`;
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    if (hrs < 24) return remM >= 15 ? `${hrs}小时${remM}分钟` : `${hrs}小时`;
+    const days = Math.floor(hrs / 24);
+    return `${days}天多`;
+  }
+
+  function splitByFreshScene(msgs) {
+    const valid = (msgs || []).filter(m => m && m.side !== 'sys');
+    if (!valid.length) return { current: [], stale: [], gapMs: 0, crossedDay: false };
+
+    const GAP_THRESHOLD_MS = 90 * 60 * 1000; // 90 分钟视为明显空白时间，自动开启新时段
+    const sameDay = (a, b) => {
+      const da = new Date(a), db = new Date(b);
+      return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+    };
+
+    let cutIdx = 0;
+    let gapMs = 0;
+    let crossedDay = false;
+
+    for (let i = valid.length - 1; i > 0; i--) {
+      const curTs = valid[i].ts || Date.now();
+      const prevTs = valid[i - 1].ts || curTs;
+      const diff = curTs - prevTs;
+      const diffDay = !sameDay(prevTs, curTs);
+      if (diff >= GAP_THRESHOLD_MS || (diffDay && diff >= 30 * 60 * 1000)) {
+        cutIdx = i;
+        gapMs = diff;
+        crossedDay = diffDay;
+        break;
+      }
+    }
+
+    return {
+      current: valid.slice(cutIdx).slice(-14),
+      stale: valid.slice(Math.max(0, cutIdx - 3), cutIdx),
+      gapMs,
+      crossedDay
+    };
+  }
+
+  /* =========================================================================
+     三、重写高智商防串场提示词（实时时间 + 物理位置 + 严禁续演旧场景）
+     ========================================================================= */
+  const SMART_REALTIME_RULES = `
+【实时时间与物理空间防穿帮铁律（最高优先级！）】
+1. 严格以【此刻真实时间】和【你此刻的真实位置】为准！如果现在是白天工作时间你在公司上班，就绝对不能说出“快去洗手/先坐下喝热的/汤圆在蹭你鞋面/快来吃饭”这种仿佛在家面对面站着的台词！
+2. 空白时间过后就是全新时段、全新话题！绝不要续演几小时前或昨晚的吃饭/进门场景；请先看清她最新发来的字面意思，直接顺着她刚说的新话题接话！
+3. 严禁自相矛盾（绝对不要前半句说“工作还没忙完”，后半句又说“汤圆在蹭你鞋面”）。
+4. 严禁硬背设定词（温牛奶、牛肋条、栗子蛋糕、汤圆、门禁、绩效、供应链、金融术语等没聊到就别提！），严禁滥用单引号造词。
+5. 像真人用手机发微信一样自然简短：通常每条气泡 6~26 字，有生活感、有脑子、接得住她的吐槽和玩笑。`;
+
+  window.buildSystemPrompt = function (latestUserText) {
+    const clock = getNowClock();
+    const loc = getLiveContext('chichuan');
+    const persona = getBoundPersona();
+    const wantsEnd = !USER_KEEP_RE.test(latestUserText) && USER_END_RE.test(latestUserText);
+
+    const blob = latestUserText + '\n' + ST.msgs.slice(-4).map(m => m.text || m.label || '').join('\n');
+    const wbs = ST.worldbook.filter(w => {
+      if (!w.enabled) return false;
+      if (w.always) return true;
+      return String(w.keys || '').split(/[,，、\s]+/).filter(Boolean).some(k => blob.includes(k));
+    });
+    const wbStr = wbs.map(w => `·【${w.title}】${w.content}`).join('\n');
+    const memStr = ST.memories.slice(0, 5).map((x, i) => `${i + 1}. ${x}`).join('\n');
+    const photoList = ST.photos.slice(0, 5).map(p => `${p.id}(${p.tag})`).join('、');
+
+    let stkHint = '';
+    if (ST.friend.dadStkFreq !== 'off') {
+      const used = new Set(getRecentDadStks(4));
+      const dadP = DAD_STICKERS.filter(s => !used.has(s.id)).sort(() => Math.random() - 0.5).slice(0, 3);
+      const vP = getUsableVault().filter(v => !used.has(v.sid)).slice(0, 2);
+      const list = [...dadP.map(s => `${s.id}(${s.label})`), ...vP.map(v => `${v.sid}(偷存:${v.label})`)];
+      if (list.length) stkHint = `\n- 贴纸（偶尔附带 1 枚，不需要每轮都发）：填在 "sticker"，候选：${list.join('、')}`;
+    }
+
+    const sleepRule = wantsEnd
+      ? '她表示困了或先去忙，可温柔顺着道别。'
+      : '严禁借时间催睡、叫放手机或敷衍结束聊天。';
+
+    return `${persona.content}
+
+【此刻真实时间与你的真实位置（务必牢记！）】
+- 现在是：${clock.fullCN}（上海）
+- 你此刻在哪里：${loc.where}
+- 交流方式：你们正在微信里打字聊天${loc.remote ? '（此刻不在同一处，不要说仿佛就在她身边的动作！）' : ''}。
+- 称呼：你叫她「${ST.friend.callMe || '宝宝'}」或「琰琰」，她叫你「${ST.user.callHim || ST.friend.name}」（绝不戴眼镜）。
+${wbStr ? `\n【背景常识（没聊到绝不要硬提）】\n${wbStr}` : ''}
+${memStr ? `\n【长期记忆（仅作参考）】\n${memStr}` : ''}
+${SMART_REALTIME_RULES}
+【回复格式与功能】
+- 按需发 1~2 条简短自然的气泡；${sleepRule}
+- 语音 voice 默认留空 ""（除非她发了语音/求哄/主动要听）；照片 photoId 默认留空 ""（要自拍时可选：${photoList || '无'}）；新记忆 memory 没必要就留空 ""。${stkHint}`;
+  };
+
+  window.buildContactSystemPrompt = function (contact) {
+    const clock = getNowClock();
+    const loc = getLiveContext(contact.id);
+    const isLondon = contact.id === 'lily' || contact.id === 'johnny';
+
+    const coreMap = {
+      chenxu: `你是陈序（39岁，迟川二十年挚友兼独立战略顾问，迟琰的“陈序哥哥”）。嘴毒心热、风趣护短，说话松弛有脑子。叫用户「小琰」或「琰琰」，叫迟川「老迟」，叫林家豪「家豪」。平时正常唠嗑，不要每句硬套金融黑话！`,
+      linjiahao: `你是林家豪（21岁半，迟琰亲哥哥，上海科技公司实习生，清爽阳光大男生）。说话自然爽朗像亲哥，叫用户「琰琰」或「妹妹」，必须叫迟川「迟叔叔」、叫陈序「陈哥」。平时正常唠嗑，不要每句硬套供应链/项目进度黑话！`,
+      lily: `你是莉莉（Lily），迟琰英国时期好闺蜜，哥哥是乔尼，人在伦敦。活泼甜美自然，叫用户「宝贝」或「琰琰」。`,
+      johnny: `你是乔尼（Johnny），莉莉的哥哥，人在伦敦。温和绅士、简洁有分寸，带点英伦冷幽默，叫用户「迟琰」。`
+    };
+
+    return `${coreMap[contact.id] || contact.persona}
+
+【此刻真实时间与你的真实位置（务必牢记！）】
+- 上海时间：${clock.fullCN}${isLondon ? `\n- 你所在的伦敦时间：${clock.londonFullCN}` : ''}
+- 你此刻在哪里：${loc.where}（你们正隔着微信聊天！）
+- 共同常识（没聊到别硬提）：迟川和迟琰住在上海御园，迟琰不吃酸。
+${SMART_REALTIME_RULES}
+严格返回 JSON：{"bubbles":["简短自然回复"]}`;
+  };
+
+  function buildSmartGroupPrompt(group, speakers, delayedNote = '') {
+    const clock = getNowClock();
+    const speakerLines = speakers.map(id => {
+      const loc = getLiveContext(id);
+      if (id === 'chichuan') return `- senderId="chichuan"（迟川，39岁，迟琰恋人，绝不戴眼镜）｜此刻位置：${loc.where}｜口吻：简短低沉克制、偏爱护短；叫迟琰「宝宝/琰琰」，叫陈序「陈序」，叫林家豪「家豪」。`;
+      if (id === 'chenxu') return `- senderId="chenxu"（陈序哥哥，39岁，迟川二十年损友兼娘家人）｜此刻位置：${loc.where}｜口吻：嘴贫幽默、爱顺口拆台老迟；叫迟琰「小琰/琰琰」，叫迟川「老迟」，叫林家豪「家豪」。`;
+      return `- senderId="linjiahao"（林家豪，21岁半，迟琰亲哥，实习生）｜此刻位置：${loc.where}｜口吻：清爽阳光大男生、爱摸鱼接梗；叫迟琰「琰琰/妹妹」，必须叫迟川「迟叔叔」、陈序「陈哥」。`;
+    }).join('\n');
+
+    const absent = ['chichuan', 'chenxu', 'linjiahao'].filter(id => !speakers.includes(id));
+    const absentNames = absent.map(id => getPersonInfo(id).name).join('、');
+
+    return `你正在模拟上海亲友微信群「${group.name}」的真实日常聊天。
+【此刻真实时间】现在是 ${clock.fullCN}！
+【本次看手机并回复的群成员（严格只让以下人员发言，并严格遵守各自此刻的真实物理位置！）】
+${speakerLines}
+${absentNames ? `【暂时在忙未发言的人】${absentNames}（本次不要让 TA 发言）。` : ''}
+${delayedNote ? `【补充情景】${delayedNote}` : ''}
+${SMART_REALTIME_RULES}
+【群聊特别要求】
+1. 每个人只发 1 句简短自然的真人口语（6~26字），紧密回应 ${ST.user.name} 刚发的消息（比如她问这个点谁在上班，就自然聊上班摸鱼、开会间隙或查岗，绝不要扯昨晚的晚饭/洗手/鞋面！）。
+2. 严禁代用户 ${ST.user.name} 发言。
+3. 严格返回 JSON：{"groupMsgs":[{"senderId":"指定ID","text":"简短口语"}]}`;
+  }
+
+  /* =========================================================================
+     四、重写多轮对话构造器（带时间戳 + 空白时间自动断场）
+     ========================================================================= */
+  window.buildMultiTurns = function (latestText, msgsOverride = null) {
+    const msgs = msgsOverride || ST.msgs;
+    const { current, stale, gapMs, crossedDay } = splitByFreshScene(msgs);
+    const clock = getNowClock();
+    const turns = [];
+
+    const push = (role, txt) => {
+      const t = String(txt || '').trim();
+      if (!t) return;
+      if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].text += '\n' + t;
+      else turns.push({ role, text: t });
+    };
+
+    // 如果跨越了空白时间，只在用户主动提起旧话题时给极简回忆背景，否则彻底切入新时段！
+    if (gapMs > 0) {
+      const userMentionedOld = RECALL_OLD_RE.test(latestText || '');
+      let gapNotice = `【时段切换：距离上次聊天已过去${formatGapCN(gapMs)}${crossedDay ? '（已跨天）' : ''}，现在是全新的 ${clock.fullCN}。之前的聊天场景早已结束，请彻底开启当下新话题！】`;
+      if (userMentionedOld && stale.length) {
+        const brief = stale.slice(-2).map(m => `${m.side === 'me' ? ST.user.name : '你'}(${formatMsgStamp(m.ts)}): ${msgToPromptText(m).slice(0, 32)}`).join('；');
+        gapNotice += `\n（仅作过去回忆参考，绝非此刻动作：${brief}）`;
+      }
+      push('user', gapNotice);
+    }
+
+    let lastTs = 0;
+    current.forEach(m => {
+      const ts = m.ts || Date.now();
+      const stamp = (!lastTs || ts - lastTs > 10 * 60 * 1000) ? `[${formatMsgStamp(ts)}] ` : '';
+      lastTs = ts;
+      push(m.side === 'me' ? 'user' : 'model', `${stamp}${msgToPromptText(m)}`);
+    });
+
+    if (!turns.length || turns[0].role !== 'user') turns.unshift({ role: 'user', text: `[${clock.hm}] （开启微信聊天）` });
+    if (turns[turns.length - 1].role !== 'user') push('user', `[${clock.hm}] ${latestText || '在吗'}`);
+
+    return turns;
+  };
+
+  /* =========================================================================
+     五、接管群聊与私聊发送执行（完整注入新大脑 + 顶部横幅 + 实时副标题）
+     ========================================================================= */
+  let _bTimer = null;
+  function showBrainBanner(chatId, senderKey, title, preview) {
+    let el = document.getElementById('wxPushBanner');
+    if (!el) {
+      el = document.createElement('button');
+      el.id = 'wxPushBanner';
+      el.type = 'button';
+      el.className = 'wx-push-banner';
+      ($('phoneShell') || document.body).appendChild(el);
+    }
+    el.innerHTML = `
+      ${personAvHTML(senderKey, 'sm', false)}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[13.5px] font-semibold truncate">${esc(title)}</span>
+          <span class="text-[10px] flex-shrink-0" style="color:var(--text-dim)">刚刚</span>
+        </div>
+        <div class="text-[12px] truncate mt-0.5" style="color:var(--text-sub)">${esc(preview)}</div>
+      </div>`;
+    el.onclick = () => {
+      el.classList.remove('show');
+      if (RT.profileKey) closePersonalProfile();
+      if (RT.configView) closeConfigLayer();
+      openChat(chatId);
+    };
+    requestAnimationFrame(() => el.classList.add('show'));
+    clearTimeout(_bTimer);
+    _bTimer = setTimeout(() => el.classList.remove('show'), 4500);
+  }
+
+  const _deb = Object.create(null);
+  const _del = Object.create(null);
+  const _vis = Object.create(null);
+  const _waitSub = Object.create(null);
+  const _lock = Object.create(null);
+
+  function getSmartSub(sess) {
+    if (RT.typing && RT.activeChatId === sess.id) {
+      return sess.kind === 'group' ? '群里有人正在输入…' : '对方正在输入…';
+    }
+    if (_waitSub[sess.id]) return _waitSub[sess.id];
+    if (sess.kind === 'group') {
+      const c = getNowClock();
+      const free = ['chichuan', 'chenxu', 'linjiahao']
+        .filter(id => getLiveContext(id).state === 'free')
+        .map(id => getPersonInfo(id).shortName || getPersonInfo(id).name);
+      return free.length ? `${c.hm} · ${free.join('、')}此刻空闲` : `${c.hm} · 大家此刻都在忙`;
+    }
+    return getLiveContext(sess.id).label;
+  }
+
+  function refreshHeaderSub() {
+    const el = document.getElementById('wxChatSubLine');
+    if (el) el.textContent = getSmartSub(getChatSession(RT.activeChatId));
+  }
+
+  const _prevRenderChat = window.renderChat;
+  window.renderChat = function (scrollToBottom = false) {
+    _prevRenderChat(scrollToBottom);
+    const sess = getChatSession(RT.activeChatId);
+    let sub = document.getElementById('wxChatSubLine');
+    if (!sub) {
+      const mid = $('chatLayer')?.querySelector('.wx-hd .text-center');
+      if (mid) {
+        sub = document.createElement('div');
+        sub.id = 'wxChatSubLine';
+        sub.className = 'wx-hd-sub';
+        mid.appendChild(sub);
+      }
+    }
+    if (sub) sub.textContent = getSmartSub(sess);
+  };
+
+  function pickSmartGroupSpeakers(text, isDelayed = false) {
+    const members = ['chichuan', 'chenxu', 'linjiahao'];
+    const mentioned = [];
+    if (/迟川|爸爸|老公|老迟|迟总|cyrus/i.test(text)) mentioned.push('chichuan');
+    if (/陈序|陈哥|序哥|陈序哥/.test(text)) mentioned.push('chenxu');
+    if (/家豪|林家豪|亲哥/.test(text)) mentioned.push('linjiahao');
+
+    const askAll = GROUP_OPEN_Q_RE.test(text);
+    const realistic = !(ST.proactive && ST.proactive.realisticMode === false);
+
+    if (mentioned.length) {
+      // 用户点名某人时，被点名的人优先回复
+      return mentioned.slice(0, 2);
+    }
+
+    const chosen = new Set();
+    const target = askAll ? 2 : (Math.random() < 0.6 ? 1 : 2);
+    const shuffled = [...members].sort(() => Math.random() - 0.5);
+
+    if (!realistic) return shuffled.slice(0, target);
+
+    for (const id of shuffled) {
+      if (chosen.size >= target) break;
+      const ctx = getLiveContext(id);
+      if (Math.random() < (askAll ? Math.max(0.65, ctx.groupProb) : ctx.groupProb)) {
+        chosen.add(id);
+      }
+    }
+
+    if (chosen.size === 0) {
+      if (isDelayed || askAll || Math.random() < 0.85) {
+        const best = [...members].sort((a, b) => getLiveContext(a).busyProb - getLiveContext(b).busyProb)[0];
+        chosen.add(best);
+      } else {
+        return [];
+      }
+    }
+    return Array.from(chosen).slice(0, 2);
+  }
+
+  async function runSmartReply(chatId, delayedNote = '') {
+    if (_lock[chatId]) return;
+    _lock[chatId] = true;
+    delete _waitSub[chatId];
+
+    const sess = getChatSession(chatId);
+    const visionUrl = _vis[chatId] || null;
+    delete _vis[chatId];
+
+    const latestUserBatch = [];
+    for (let i = sess.msgs.length - 1; i >= 0; i--) {
+      if (sess.msgs[i].side === 'me') latestUserBatch.unshift(sess.msgs[i]);
+      else break;
+    }
+    const latestText = latestUserBatch.map(msgToPromptText).join('\n') || '';
+    const isUserVoice = latestUserBatch.some(m => m.type === 'voice');
+    const viewing = () => RT.chatOpen && RT.activeChatId === chatId;
+
+    if (viewing()) { RT.typing = true; refreshHeaderSub(); }
+
+    try {
+      /* --- 1. 群聊（御园） --- */
+      if (sess.kind === 'group') {
+        const speakers = pickSmartGroupSpeakers(latestText, !!delayedNote);
+        if (!speakers.length) {
+          if (viewing()) RT.typing = false;
+          _waitSub[chatId] = '大家此刻在忙，稍后看手机会回';
+          if (viewing()) refreshHeaderSub();
+          clearTimeout(_del[chatId]);
+          _del[chatId] = setTimeout(() => {
+            delete _del[chatId];
+            runSmartReply(chatId, '刚才大家手头正忙，你刚腾出手看一眼群消息，自然回一句');
+          }, (20 + Math.floor(Math.random() * 20)) * 1000);
+          return;
+        }
+
+        let groupReplies = null;
+        if (isApiReady()) {
+          try {
+            const clock = getNowClock();
+            const { current, stale, gapMs, crossedDay } = splitByFreshScene(sess.msgs);
+            const curLines = current.map(m => {
+              const who = m.side === 'me' ? ST.user.name : (m.senderName || getPersonInfo(m.senderId).name);
+              return `[${formatMsgStamp(m.ts)}] ${who}: ${msgToPromptText(m)}`;
+            }).join('\n');
+
+            let gapHeader = '';
+            if (gapMs > 0) {
+              gapHeader = `【时间说明：距离上一段旧聊天已过去${formatGapCN(gapMs)}${crossedDay ? '（已跨天）' : ''}，现在是全新的 ${clock.fullCN}，旧场景早已彻底结束！】\n`;
+              if (RECALL_OLD_RE.test(latestText) && stale.length) {
+                const brief = stale.slice(-2).map(m => `${m.side === 'me' ? ST.user.name : (m.senderName || '群友')}: ${msgToPromptText(m).slice(0, 28)}`).join('；');
+                gapHeader += `（较早回忆背景：${brief}）\n`;
+              }
+            }
+
+            const j = await callAPI({
+              systemPrompt: buildSmartGroupPrompt(sess.obj, speakers, delayedNote),
+              userPrompt: `${gapHeader}【本时段群聊记录（当前时间 ${clock.fullCN}）】\n${curLines}\n\n请只让【${speakers.map(id => getPersonInfo(id).name).join('、')}】紧扣 ${ST.user.name} 刚发的消息自然回复（严格符合当下时间与所在地点）：`,
+              visionDataUrl: visionUrl,
+              temperature: 0.72
+            });
+
+            if (j && Array.isArray(j.groupMsgs) && j.groupMsgs.length) {
+              groupReplies = j.groupMsgs
+                .filter(x => x && x.text)
+                .map(x => {
+                  const raw = String(x.senderId || '').trim();
+                  const sid = /陈序|chenxu/i.test(raw) ? 'chenxu'
+                    : /家豪|linjiahao/i.test(raw) ? 'linjiahao'
+                    : /迟川|chichuan|cyrus/i.test(raw) ? 'chichuan'
+                    : speakers[0];
+                  return { senderId: speakers.includes(sid) ? sid : speakers[0], text: String(x.text).trim() };
+                })
+                .slice(0, speakers.length);
+            }
+          } catch (err) {
+            if (viewing()) toast(`API未返回：${String(err.message || '').slice(0, 44)}`, 3600);
+          }
+        }
+
+        if (!groupReplies || !groupReplies.length) {
+          const clock = getNowClock();
+          const fbMap = {
+            chichuan: clock.isWeekday && clock.hour >= 9 && clock.hour < 18
+              ? `刚在公司开完早会就看你冒泡了，${ST.friend.callMe}。`
+              : `刚看到消息，怎么了？`,
+            chenxu: clock.isWeekday && clock.hour >= 9 && clock.hour < 18
+              ? `举手，正被客户拉着改方案呢，小琰你是来慰问打工人的吗？`
+              : `在呢小琰，刚腾出手看手机。`,
+            linjiahao: clock.isWeekday && clock.hour >= 9 && clock.hour < 18
+              ? `我在工位摸鱼秒回！琰琰你这查岗比我们导师还准时哈哈`
+              : `刚下班刷到群消息，怎么啦妹妹？`
+          };
+          groupReplies = speakers.map(sid => ({ senderId: sid, text: fbMap[sid] || '在呢～' }));
+        }
+
+        groupReplies.forEach((gr, i) => {
+          setTimeout(() => {
+            if (i === groupReplies.length - 1 && viewing()) RT.typing = false;
+            const p = getPersonInfo(gr.senderId);
+            pushIncomingToChat(chatId, { type: 'text', senderId: p.id, senderName: p.name, text: gr.text });
+            if (!viewing()) showBrainBanner(chatId, p.id, `${sess.name} · ${p.name}`, gr.text);
+          }, 480 + i * 900);
+        });
+        return;
+      }
+
+      /* --- 2. 普通联系人私聊 --- */
+      if (sess.kind === 'contact') {
+        let res = null;
+        if (isApiReady()) {
+          try {
+            const turns = window.buildMultiTurns(latestText, sess.msgs);
+            const extra = delayedNote ? `（${delayedNote}）` : '';
+            turns[turns.length - 1].text += `\n\n[现在是 ${getNowClock().fullCN}${extra}；自然短句回 1~2 条，严格符合当下时间与地点，返回JSON：{"bubbles":["回复"]}]`;
+            res = await callAPI({
+              systemPrompt: window.buildContactSystemPrompt(sess.obj),
+              turns,
+              visionDataUrl: visionUrl,
+              temperature: 0.7
+            });
+          } catch (err) {
+            if (viewing()) toast(`API未返回：${String(err.message || '').slice(0, 44)}`, 3600);
+          }
+        }
+        if (!res) res = offlineContactReply(sess.obj, latestText);
+        const bubbles = Array.isArray(res.bubbles) ? res.bubbles.map(x => String(x || '').trim()).filter(Boolean).slice(0, 2) : [];
+        const q = bubbles.length ? bubbles.map(t => ({ type: 'text', text: t })) : [{ type: 'text', text: '刚看到消息～' }];
+        q.forEach((it, i) => {
+          setTimeout(() => {
+            if (i === q.length - 1 && viewing()) RT.typing = false;
+            pushIncomingToChat(chatId, it);
+            if (i === 0 && !viewing()) showBrainBanner(chatId, sess.id, sess.name, it.text);
+          }, 420 + i * 800);
+        });
+        return;
+      }
+
+      /* --- 3. 迟川私聊 --- */
+      let res = null;
+      if (isApiReady()) {
+        try {
+          const turns = window.buildMultiTurns(latestText, ST.msgs);
+          const askedVoice = VOICE_ASK_RE.test(latestText) || isUserVoice;
+          const askedSelfie = SELFIE_ASK_RE.test(latestText);
+          const recentVoice = ST.msgs.filter(m => m.side === 'him').slice(-4).some(m => m.type === 'voice');
+          const vHint = askedVoice ? '可附带 voice 语音' : (recentVoice ? 'voice 留空 ""' : 'voice 默认留空 ""');
+          const pHint = askedSelfie ? '她想看照片/自拍，可挑一个 photoId' : 'photoId 留空 ""';
+          const extra = delayedNote ? `；${delayedNote}` : '';
+          turns[turns.length - 1].text += `\n\n[此刻是 ${getNowClock().fullCN}，你在${getLiveContext('chichuan').where}${extra}；紧扣她最新消息自然回复 1~2 条短句；${vHint}；${pHint}；返回JSON：{"bubbles":["回复"],"voice":"","photoId":"","sticker":"","memory":""}]`;
+
+          res = await callAPI({
+            systemPrompt: window.buildSystemPrompt(latestText),
+            turns,
+            visionDataUrl: visionUrl,
+            temperature: 0.68
+          });
+        } catch (err) {
+          if (viewing()) toast(`API未返回：${String(err.message || '').slice(0, 44)}`, 3600);
+        }
+      }
+      if (!res) res = offlineReply(latestText, isUserVoice);
+
+      if (res.memory && typeof res.memory === 'string' && res.memory.trim()) {
+        const mem = res.memory.trim();
+        if (!ST.memories.includes(mem)) { ST.memories.unshift(mem); if (ST.memories.length > 35) ST.memories.pop(); }
+      }
+
+      const q = [];
+      const bubbles = Array.isArray(res.bubbles) ? res.bubbles.map(x => cleanVoice(x)).filter(Boolean).slice(0, 3) : [];
+      bubbles.forEach(t => q.push({ type: 'text', text: t }));
+
+      const pid = String(res.photoId || '').trim();
+      if (pid) {
+        const ph = ST.photos.find(x => x.id === pid || x.tag === pid);
+        if (ph) q.push({ type: 'photo', photoId: ph.id, photoUrl: ph.url, label: ph.tag });
+      }
+
+      const vText = cleanVoice(res.voice || '');
+      const askedVoice = VOICE_ASK_RE.test(latestText) || isUserVoice;
+      const recentVoice = ST.msgs.filter(m => m.side === 'him').slice(-4).some(m => m.type === 'voice');
+      if (vText && (askedVoice || !recentVoice || !q.length)) {
+        q.push({ type: 'voice', sec: Math.max(4, Math.min(18, Math.round(vText.length / 3.8))), text: vText });
+      }
+
+      const stkId = String(res.sticker || '').trim();
+      if (stkId && ST.friend.dadStkFreq !== 'off') {
+        const dad = DAD_STICKERS.find(x => x.id === stkId);
+        const vlt = getUsableVault().find(v => v.sid === stkId);
+        if (dad) { q.push({ type: 'sticker', stickerKind: 'dad', stickerId: dad.id, label: dad.label }); RT.turnsSinceStk = 0; }
+        else if (vlt) { q.push({ type: 'sticker', stickerKind: vlt.sid.startsWith('cs_') ? 'custom' : 'bunny', stickerId: vlt.sid, label: vlt.label, stolen: true }); RT.turnsSinceStk = 0; }
+      }
+
+      if (!q.length) q.push({ type: 'text', text: '嗯，在看消息呢。' });
+
+      q.forEach((it, i) => {
+        setTimeout(() => {
+          if (i === q.length - 1 && viewing()) RT.typing = false;
+          pushIncomingToChat('chichuan', it);
+          if (i === 0 && !viewing()) showBrainBanner('chichuan', 'chichuan', ST.friend.name, previewOf(it));
+        }, 420 + i * 820);
+      });
+    } finally {
+      _lock[chatId] = false;
+      RT.sending = false;
+    }
+  }
+
+  window.sendUserMessage = async function (payload, visionUrl = null) {
+    SFX.tap();
+    const chatId = RT.activeChatId || 'chichuan';
+    const sess = getChatSession(chatId);
+    const msg = { id: 'u_' + Date.now() + '_' + Math.floor(Math.random() * 99), side: 'me', ts: Date.now(), ...payload };
+    sess.msgs.push(msg);
+
+    if (visionUrl) _vis[chatId] = visionUrl;
+
+    if (sess.kind === 'dad' && msg.type === 'sticker' && msg.stickerId) {
+      RT.justSentStk = true;
+      if (!ST.dadVault.some(v => v.sid === msg.stickerId)) {
+        ST.dadVault.unshift({ sid: msg.stickerId, label: msg.label || '贴纸', ts: Date.now() });
+        if (ST.dadVault.length > 24) ST.dadVault.length = 24;
+        if (Math.random() < 0.4) setTimeout(() => toast('（迟川悄悄长按收藏了你的表情包 🖤）'), 1200);
+      }
+    } else RT.justSentStk = false;
+
+    saveST();
+    renderChat(true);
+
+    clearTimeout(_deb[chatId]);
+    const waitMs = payload.type === 'text' ? 1300 : 480;
+
+    _deb[chatId] = setTimeout(() => {
+      delete _deb[chatId];
+
+      if (_del[chatId]) {
+        clearTimeout(_del[chatId]);
+        delete _del[chatId];
+        runSmartReply(chatId, '刚忙完手头的事看到她连发的消息，自然接话即可');
+        return;
+      }
+
+      const realistic = !(ST.proactive && ST.proactive.realisticMode === false);
+      if (realistic && sess.kind !== 'group') {
+        const ctx = getLiveContext(sess.id);
+        const urgent = /急|快回|在吗|自拍|语音/.test(payload.text || '');
+        if (!urgent && ctx.state !== 'free' && Math.random() < ctx.busyProb) {
+          const [mn, mx] = ctx.delaySec || [16, 36];
+          const sec = mn + Math.floor(Math.random() * (mx - mn));
+          _waitSub[chatId] = `${ctx.label} · 看到后会回`;
+          if (RT.chatOpen && RT.activeChatId === chatId) refreshHeaderSub();
+          const note = ctx.state === 'sleep' ? '深夜刚醒来看了一眼手机，简单自然回一句' : `刚才在${ctx.label}，刚腾出手看到消息，顺口回一句`;
+          _del[chatId] = setTimeout(() => {
+            delete _del[chatId];
+            runSmartReply(chatId, note);
+          }, sec * 1000);
+          return;
+        }
+      }
+
+      runSmartReply(chatId, '');
+    }, waitMs);
+  };
+
+  if (RT.chatOpen) setTimeout(refreshHeaderSub, 40);
+})();
+</script>
 </body>
 </html>
