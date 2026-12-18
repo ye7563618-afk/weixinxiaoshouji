@@ -9095,5 +9095,733 @@ ${taskRule}
   if (RT.chatOpen) syncBanterUI();
 })();
 </script>
+<style>
+  /* 抽屉里「全员偷存夹」小标签样式 */
+  .wx-thief-tags {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    bottom: 2px;
+    display: flex;
+    justify-content: center;
+    gap: 2px;
+    flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .wx-thief-chip {
+    font-size: 8.5px;
+    line-height: 1.25;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(25, 25, 25, 0.72);
+    color: #fff;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wx-freq-bar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .wx-freq-chip {
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    background: var(--bg-card);
+    color: var(--text-sub);
+    border: 0.5px solid var(--line);
+  }
+  .wx-freq-chip.on {
+    background: var(--green);
+    color: #fff;
+    border-color: var(--green);
+  }
+</style>
+<script>
+(function () {
+  if (window.__WX_V2_STICKER_VISION_SHARE_V1) return;
+  window.__WX_V2_STICKER_VISION_SHARE_V1 = true;
+
+  /* =========================================================================
+     一、全员偷存表情包仓库 + 内置小兔贴纸画面描述库
+     ========================================================================= */
+  const BUNNY_VISUAL_DESC = {
+    bi_hug: '张开双臂求抱抱的软萌白色小兔（写着“要抱抱”）',
+    bi_pout: '眼泪汪汪、撇着嘴超级委屈的白色小兔（写着“委屈巴巴”）',
+    bi_nuzzle: '开心眯眼、冒着小爱心的白色小兔（写着“贴贴！”）',
+    bi_blush: '脸颊通红、害羞冒爱心的白色小兔（写着“脸红了”）',
+    bi_angry: '皱着眉头鼓嘴生气的白色小兔（写着“气鼓鼓”）',
+    bi_kiss: '闭一只眼嘟嘴送爱心的白色小兔（写着“亲一口”）',
+    bi_look: '眼睛亮成星星求关注的白色小兔（写着“爸爸看我”）',
+    bi_sleepy: '眯着眼睛冒Z字打瞌睡的白色小兔（写着“困困了”）',
+    bi_love: '捧着大红爱心的白色小兔（写着“最喜欢你”）',
+    bi_hmph: '扭过头傲娇哼一声的白色小兔（写着“不理你了”）',
+    bi_pat: '乖乖凑过小脑袋求摸头的白色小兔（写着“求摸头”）',
+    bi_ok: '乖巧点头比对勾的白色小兔（写着“乖乖收到”）'
+  };
+
+  function ensureStickerVaults() {
+    if (!Array.isArray(ST.dadVault)) ST.dadVault = [];
+    if (!ST.friendVaults || typeof ST.friendVaults !== 'object') {
+      ST.friendVaults = {};
+    }
+    ['chenxu', 'linjiahao', 'lily', 'johnny'].forEach(id => {
+      if (!Array.isArray(ST.friendVaults[id])) ST.friendVaults[id] = [];
+    });
+  }
+  ensureStickerVaults();
+
+  function getVaultFor(personId) {
+    ensureStickerVaults();
+    const customIds = new Set((ST.customStickers || []).map(x => x.id));
+    const raw = personId === 'chichuan' ? ST.dadVault : (ST.friendVaults[personId] || []);
+    return raw.filter(v => v && v.sid && (!v.sid.startsWith('cs_') || customIds.has(v.sid)));
+  }
+
+  function addToPersonVault(personId, sid, label) {
+    ensureStickerVaults();
+    const arr = personId === 'chichuan' ? ST.dadVault : (ST.friendVaults[personId] = ST.friendVaults[personId] || []);
+    const exist = arr.find(v => v && v.sid === sid);
+    if (exist) {
+      if (label && label !== '贴纸' && (!exist.label || exist.label === '贴纸')) exist.label = label;
+      exist.ts = Date.now();
+      return false; // 以前已经偷存过
+    }
+    arr.unshift({ sid, label: label || '表情包', ts: Date.now() });
+    if (arr.length > 24) arr.length = 24;
+    return true; // 新偷存成功！
+  }
+
+  function removeFromAllVaults(sid) {
+    ensureStickerVaults();
+    ST.dadVault = ST.dadVault.filter(v => v.sid !== sid);
+    Object.keys(ST.friendVaults).forEach(k => {
+      ST.friendVaults[k] = (ST.friendVaults[k] || []).filter(v => v.sid !== sid);
+    });
+  }
+
+  function getStickerDisplayDesc(sid, fallbackLabel) {
+    if (!sid) return fallbackLabel || '表情包';
+    if (BUNNY_VISUAL_DESC[sid]) return BUNNY_VISUAL_DESC[sid];
+    const dad = DAD_STICKERS.find(s => s.id === sid);
+    if (dad) return `迟川专属黑猫「${dad.label}」(${dad.hint})`;
+    const cs = (ST.customStickers || []).find(s => s.id === sid);
+    if (cs) {
+      if (cs.aiDesc && cs.label && cs.label !== '贴纸' && cs.label !== '自定义表情包' && !cs.aiDesc.includes(cs.label)) {
+        return `${cs.aiDesc}（标签：${cs.label}）`;
+      }
+      return cs.aiDesc || (cs.label && cs.label !== '贴纸' ? cs.label : '自定义图片表情包');
+    }
+    return fallbackLabel || '表情包';
+  }
+
+  function getCustomStickerObj(sid) {
+    return (ST.customStickers || []).find(x => x && x.id === sid) || null;
+  }
+
+  function saveStickerAiDesc(sid, desc) {
+    const clean = String(desc || '').trim().replace(/^["'「『]|["'」』]$/g, '').slice(0, 32);
+    if (!clean || !sid) return;
+    const cs = getCustomStickerObj(sid);
+    if (cs) {
+      cs.aiDesc = clean;
+      if (!cs.label || cs.label === '贴纸' || cs.label === '自定义表情包') {
+        cs.label = clean.slice(0, 14);
+      }
+    }
+    ensureStickerVaults();
+    const syncList = list => (list || []).forEach(v => {
+      if (v && v.sid === sid) v.label = clean;
+    });
+    syncList(ST.dadVault);
+    Object.values(ST.friendVaults).forEach(syncList);
+    saveST();
+  }
+
+  // 把最近聊天里她发过的表情包也顺手补录进群友/迟川仓库（这样贴完补丁马上就能斗图）
+  function backfillRecentStickers() {
+    ensureStickerVaults();
+    let changed = false;
+    (ST.groups || []).forEach(g => {
+      (g.msgs || []).slice(-25).forEach(m => {
+        if (m && m.side === 'me' && m.type === 'sticker' && m.stickerId) {
+          if (addToPersonVault('chichuan', m.stickerId, m.label)) changed = true;
+          if (addToPersonVault('linjiahao', m.stickerId, m.label)) changed = true;
+          if (addToPersonVault('chenxu', m.stickerId, m.label)) changed = true;
+        }
+      });
+    });
+    (ST.contacts || []).forEach(c => {
+      (c.msgs || []).slice(-20).forEach(m => {
+        if (m && m.side === 'me' && m.type === 'sticker' && m.stickerId) {
+          if (addToPersonVault(c.id, m.stickerId, m.label)) changed = true;
+        }
+      });
+    });
+    if (changed) saveST();
+  }
+  backfillRecentStickers();
+
+  /* =========================================================================
+     二、增强 msgToPromptText：让表情包在上下文里拥有清晰情绪与画面描述
+     ========================================================================= */
+  const _prevMsgToPrompt = window.msgToPromptText;
+  window.msgToPromptText = function (m) {
+    if (m && m.type === 'sticker') {
+      const desc = getStickerDisplayDesc(m.stickerId, m.label);
+      const base = m.side === 'me'
+        ? `（发来表情包：${desc}）`
+        : `（发了表情包：${desc}${m.stolen ? '，这是偷存自迟琰的表情包' : ''}）`;
+      return m.quote && m.quote.preview
+        ? `[引用回复 ${m.quote.senderName}：“${m.quote.preview}”] ${base}`
+        : base;
+    }
+    return _prevMsgToPrompt ? _prevMsgToPrompt(m) : (m?.text || '');
+  };
+
+  /* =========================================================================
+     三、兼容 GIF / WebP 的识图转码工具（让 Gemini / OpenAI 100% 看清动图与静图）
+     ========================================================================= */
+  function ensureVisionFriendlyDataUrl(dataUrl) {
+    return new Promise(resolve => {
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) return resolve(null);
+      const isGif = /^data:image\/gif/i.test(dataUrl);
+      const isWebp = /^data:image\/webp/i.test(dataUrl);
+      const needConvert = isGif || (isWebp && ST.api.provider !== 'gemini');
+      if (!needConvert && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(dataUrl)) {
+        return resolve(dataUrl);
+      }
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.naturalWidth || img.width || 220;
+            let h = img.naturalHeight || img.height || 220;
+            const maxS = 320;
+            if (w > maxS || h > maxS) {
+              if (w >= h) { h = Math.round((h * maxS) / w); w = maxS; }
+              else { w = Math.round((w * maxS) / h); h = maxS; }
+            }
+            const cv = document.createElement('canvas');
+            cv.width = Math.max(1, w);
+            cv.height = Math.max(1, h);
+            const ctx = cv.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, cv.width, cv.height);
+            ctx.drawImage(img, 0, 0, cv.width, cv.height);
+            resolve(cv.toDataURL('image/jpeg', 0.84));
+          } catch {
+            resolve(dataUrl);
+          }
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  /* =========================================================================
+     四、全员偷存逻辑（挂钩 sendUserMessage，群聊/好友私聊也会悄悄顺走你的图）
+     ========================================================================= */
+  const _recentSentStk = Object.create(null); // chatId -> { stickerId, stickerKind, dataUrl, ts }
+
+  function triggerStealSticker(chatId, payload) {
+    if (!payload || payload.type !== 'sticker' || !payload.stickerId) return;
+    const sess = getChatSession(chatId);
+    const sid = payload.stickerId;
+    const cs = payload.stickerKind === 'custom' ? getCustomStickerObj(sid) : null;
+    const lbl = (cs && (cs.aiDesc || cs.label)) || payload.label || '表情包';
+
+    if (sess.kind === 'group') {
+      const candidates = ['linjiahao', 'chenxu', 'chichuan'].sort(() => Math.random() - 0.5);
+      const thieves = [];
+      candidates.forEach(pid => {
+        const prob = pid === 'linjiahao' ? 0.72 : (pid === 'chichuan' ? 0.65 : 0.58);
+        if (Math.random() < prob) {
+          const isNew = addToPersonVault(pid, sid, lbl);
+          if (isNew) thieves.push(pid);
+        }
+      });
+      if (!thieves.length && Math.random() < 0.65) {
+        const pick = candidates[0];
+        if (addToPersonVault(pick, sid, lbl)) thieves.push(pick);
+      }
+      if (thieves.length) {
+        saveST();
+        const names = thieves.slice(0, 2).map(id => id === 'chichuan' ? ST.friend.name : getPersonInfo(id).name).join('和');
+        setTimeout(() => toast(`（${names}悄悄长按顺走了你刚发的表情包 😏）`, 2400), 1300);
+      }
+    } else if (sess.kind === 'contact') {
+      const isNew = addToPersonVault(sess.id, sid, lbl);
+      if (isNew) {
+        saveST();
+        if (Math.random() < 0.65) {
+          const verb = sess.id === 'lily' ? '眼前一亮，顺手收藏了' : '悄悄长按偷存了';
+          setTimeout(() => toast(`（${sess.name}${verb}你的表情包 ✨）`, 2400), 1200);
+        }
+      }
+    } else if (sess.kind === 'dad') {
+      addToPersonVault('chichuan', sid, lbl);
+      saveST();
+    }
+  }
+
+  const _prevSendUserMessage = window.sendUserMessage;
+  if (typeof _prevSendUserMessage === 'function') {
+    window.sendUserMessage = async function (payload, visionUrl = null) {
+      const chatId = RT.activeChatId || 'chichuan';
+      if (payload && payload.type === 'sticker' && payload.stickerId) {
+        if (payload.stickerKind === 'custom' && !visionUrl) {
+          const cs = getCustomStickerObj(payload.stickerId);
+          if (cs && cs.data) visionUrl = cs.data;
+        }
+        _recentSentStk[chatId] = {
+          stickerId: payload.stickerId,
+          stickerKind: payload.stickerKind || 'bunny',
+          label: payload.label || '表情包',
+          dataUrl: visionUrl || null,
+          ts: Date.now()
+        };
+        triggerStealSticker(chatId, payload);
+      }
+      return _prevSendUserMessage.call(this, payload, visionUrl);
+    };
+  }
+
+  /* =========================================================================
+     五、给群聊与好友挑选可发贴纸候选池 + 校验解析
+     ========================================================================= */
+  function getRecentAiStickerIds(msgs, limit = 4) {
+    const arr = [];
+    for (let i = (msgs || []).length - 1; i >= 0 && arr.length < limit; i--) {
+      const m = msgs[i];
+      if (m && m.side === 'him' && m.type === 'sticker' && m.stickerId) arr.push(m.stickerId);
+    }
+    return arr;
+  }
+
+  function isValidStickerId(sid) {
+    if (!sid) return false;
+    if (DAD_STICKERS.some(s => s.id === sid)) return true;
+    if (BUNNY_STICKERS.some(s => s.id === sid)) return true;
+    if ((ST.customStickers || []).some(s => s.id === sid)) return true;
+    return false;
+  }
+
+  function getPaletteForPerson(personId, recentBlocked) {
+    const blocked = new Set(recentBlocked || []);
+    const vault = getVaultFor(personId).filter(v => !blocked.has(v.sid));
+    const list = [];
+
+    if (personId === 'chichuan') {
+      const freshDad = DAD_STICKERS.filter(s => !blocked.has(s.id)).sort(() => Math.random() - 0.5).slice(0, 3);
+      freshDad.forEach(s => list.push({ id: s.id, desc: `专属黑猫:${s.label}` }));
+      vault.slice(0, 3).forEach(v => list.push({ id: v.sid, desc: `偷存她的:${getStickerDisplayDesc(v.sid, v.label)}` }));
+    } else {
+      vault.slice(0, 4).forEach(v => list.push({ id: v.sid, desc: `偷存她的:${getStickerDisplayDesc(v.sid, v.label)}` }));
+      const freshBunny = BUNNY_STICKERS
+        .filter(s => !blocked.has(s.id) && s.id !== 'bi_look') // bi_look 写着“爸爸看我”，留给迟琰发
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 2);
+      freshBunny.forEach(s => list.push({ id: s.id, desc: `兔子:${s.label}` }));
+    }
+    return list;
+  }
+
+  function pickFallbackReplySticker(personId, recentBlocked, justUserStkId) {
+    const blocked = new Set(recentBlocked || []);
+    const vault = getVaultFor(personId);
+    // 优先用刚偷存或仓库里的自定义/兔子表情包斗图！
+    const freshVault = vault.filter(v => !blocked.has(v.sid));
+    if (justUserStkId && Math.random() < 0.45 && isValidStickerId(justUserStkId) && !blocked.has(justUserStkId)) {
+      return justUserStkId; // 直接把刚偷走的图甩回去斗图！
+    }
+    if (freshVault.length && (personId !== 'chichuan' || Math.random() < 0.52)) {
+      return freshVault[Math.floor(Math.random() * Math.min(3, freshVault.length))].sid;
+    }
+    if (personId === 'chichuan') {
+      const dPool = DAD_STICKERS.filter(s => !blocked.has(s.id));
+      return (dPool.length ? dPool : DAD_STICKERS)[Math.floor(Math.random() * (dPool.length || DAD_STICKERS.length))].id;
+    }
+    const bPool = BUNNY_STICKERS.filter(s => !blocked.has(s.id) && s.id !== 'bi_look');
+    return (bPool.length ? bPool : BUNNY_STICKERS)[Math.floor(Math.random() * (bPool.length || BUNNY_STICKERS.length))].id;
+  }
+
+  /* =========================================================================
+     六、核心拦截 callAPI：
+         1) 修复群聊/单条 userPrompt 丢弃 visionDataUrl 的 Bug！
+         2) 让 AI 真正看见自定义表情包原图、顺着情绪接梗，并自动记录画面描述 aiDesc
+         3) 给群聊和好友私聊开放「发偷存表情包 / 斗图」能力
+     ========================================================================= */
+  const _prevCallAPI = window.callAPI;
+  if (typeof _prevCallAPI === 'function') {
+    window.callAPI = async function (rawOpts) {
+      const opts = { ...(rawOpts || {}) };
+      const sysStr = String(opts.systemPrompt || '');
+      const upStr = String(opts.userPrompt || '');
+      const isMomentsCall = sysStr.includes('朋友圈') || upStr.includes('朋友圈');
+      const isPatCall = upStr.includes('触发拍一拍') || upStr.includes('拍了拍自己');
+      const isGroupCall = !isMomentsCall && sysStr.includes('groupMsgs');
+
+      let sess = getChatSession(RT.activeChatId);
+      if (isGroupCall) {
+        const gm = sysStr.match(/微信群「([^」]+)」/);
+        if (gm) {
+          const hit = (ST.groups || []).find(g => g.name === gm[1]);
+          if (hit) sess = { kind: 'group', id: hit.id, name: hit.name, msgs: hit.msgs, obj: hit };
+        }
+      }
+
+      // 判断用户最近 1 轮是不是发了表情包
+      const recentUserMsgs = [];
+      for (let i = (sess.msgs || []).length - 1; i >= 0; i--) {
+        const m = sess.msgs[i];
+        if (!m || m.side === 'sys') continue;
+        if (m.side === 'me') recentUserMsgs.unshift(m);
+        else break;
+      }
+      const latestUserStkMsg = [...recentUserMsgs].reverse().find(m => m.type === 'sticker') || null;
+      const activeCustomStk = (latestUserStkMsg && latestUserStkMsg.stickerKind === 'custom')
+        ? getCustomStickerObj(latestUserStkMsg.stickerId)
+        : null;
+
+      // 兜底自动找回最新自定义表情包图片（防止连发文字后 visionUrl 被冲掉）
+      if (!isMomentsCall && !isPatCall && !opts.visionDataUrl && activeCustomStk && activeCustomStk.data) {
+        opts.visionDataUrl = activeCustomStk.data;
+      }
+
+      // 1) 修复核心识图 Bug：转码 GIF/WebP，并确保走 turns 格式让底层 callAPI 真正附上图片！
+      let visionAttached = false;
+      if (opts.visionDataUrl) {
+        const safeVis = await ensureVisionFriendlyDataUrl(opts.visionDataUrl);
+        if (safeVis) {
+          opts.visionDataUrl = safeVis;
+          visionAttached = true;
+          if (!Array.isArray(opts.turns) && typeof opts.userPrompt === 'string') {
+            opts.turns = [{ role: 'user', text: opts.userPrompt }];
+            delete opts.userPrompt;
+          }
+        }
+      }
+
+      // 2) 当用户发了表情包时，明确叮嘱 AI 看图接梗（并自动提取简短画面描述存档）
+      if (!isMomentsCall && !isPatCall && latestUserStkMsg) {
+        const needDesc = !!(activeCustomStk && visionAttached && !activeCustomStk.aiDesc);
+        const visionPrompt = visionAttached
+          ? `\n【看懂表情包最高指令】${ST.user.name}刚刚发来一张图片表情包（已附带原图给你看！）。请你务必先看清图片里的动物/角色、表情动作（如气鼓鼓、翻白眼、委屈哭、开心贴贴等）和图上文字，在回复里自然接住这张表情包传达的情绪或顺口调侃她，绝对不要视而不见！${needDesc ? '同时请在返回 JSON 的最外层加一个字段 "stickerDesc":"用8~16字客观描述这张表情包的画面和情绪"（例如"鼓起大腮帮子气呼呼的小白熊"）。' : ''}`
+          : `\n【看懂表情包指令】${ST.user.name}刚刚发来表情包（${getStickerDisplayDesc(latestUserStkMsg.stickerId, latestUserStkMsg.label)}），请自然接住她的情绪或顺口逗她，不要当没看见！`;
+
+        opts.systemPrompt = sysStr + visionPrompt;
+        if (Array.isArray(opts.turns) && opts.turns.length) {
+          opts.turns = opts.turns.map((t, i) => i === opts.turns.length - 1
+            ? { ...t, text: t.text + (needDesc ? '\n（请看清附带的表情包原图来回复，并在JSON顶层附上 "stickerDesc":"8~16字画面情绪描述"）' : '\n（请看清她刚发的表情包情绪自然接梗）') }
+            : t);
+        }
+      }
+
+      // 3) 给群聊和联系人私聊注入「偷存表情包 & 斗图」菜单
+      const freq = ST.friend.dadStkFreq || 'normal';
+      const allowStk = !isMomentsCall && !isPatCall && freq !== 'off';
+      const recentBlocked = getRecentAiStickerIds(sess.msgs, 4);
+
+      if (allowStk && isGroupCall) {
+        const pLines = ['chichuan', 'chenxu', 'linjiahao'].map(pid => {
+          const items = getPaletteForPerson(pid, recentBlocked);
+          if (!items.length) return '';
+          const who = pid === 'chichuan' ? `${ST.friend.name}(chichuan)` : `${getPersonInfo(pid).name}(${pid})`;
+          return `- ${who}可用：${items.map(x => `${x.id}(${x.desc})`).join('、')}`;
+        }).filter(Boolean).join('\n');
+
+        if (pLines) {
+          opts.systemPrompt = String(opts.systemPrompt || '') + `\n\n【群聊斗图与偷存表情包（偶尔使用）】\n${pLines}\n规则：当她刚发了表情包想斗图、或聊到好玩处想拿偷存她的图反击逗她时，可以在 groupMsgs 某位成员对象里加 "sticker":"精确ID"（例：{"senderId":"linjiahao","text":"哈哈别鼓嘴啦","sticker":"精确ID"}；也可只发表情包留空text）。每次群聊最多 1~2 人附带表情包，不合适就不写 sticker 字段。`;
+        }
+      } else if (allowStk && sess.kind === 'contact' && Array.isArray(opts.turns)) {
+        const items = getPaletteForPerson(sess.id, recentBlocked);
+        if (items.length) {
+          opts.systemPrompt = String(opts.systemPrompt || '') + `\n\n【微信斗图与偷存表情包（偶尔使用）】\n你手里可用的表情包：${items.map(x => `${x.id}(${x.desc})`).join('、')}。\n当她发了表情包想斗图，或你偶尔想甩出偷存她的表情包逗她时，在返回 JSON 里加 "sticker":"精确ID"（例：{"bubbles":["回复"],"sticker":"精确ID"}），不发则留空 ""。`;
+        }
+      }
+
+      const res = await _prevCallAPI.call(this, opts);
+      if (!res || typeof res !== 'object') return res;
+
+      // 4) 自动沉淀 AI 认出来的自定义表情包画面描述！
+      if (activeCustomStk && typeof res.stickerDesc === 'string' && res.stickerDesc.trim()) {
+        saveStickerAiDesc(activeCustomStk.id, res.stickerDesc.trim());
+      }
+
+      // 5) 把群聊 / 好友私聊返回（或斗图兜底触发）的 sticker 编码成 [[GS:id]]，交给 pushIncomingToChat 变真表情包气泡！
+      const dropProb = freq === 'often' ? 0.72 : (freq === 'rare' ? 0.18 : 0.46);
+
+      if (allowStk && isGroupCall && Array.isArray(res.groupMsgs) && res.groupMsgs.length) {
+        let stkUsed = 0;
+        const usedNow = new Set(recentBlocked);
+        res.groupMsgs.forEach(item => {
+          if (!item) return;
+          const sid = String(item.sticker || '').trim();
+          if (sid && isValidStickerId(sid) && stkUsed < 2 && !usedNow.has(sid)) {
+            usedNow.add(sid);
+            stkUsed += 1;
+            const cleanT = String(item.text || '').trim();
+            item.text = cleanT ? `${cleanT}\n[[GS:${sid}]]` : `[[GS:${sid}]]`;
+          }
+        });
+
+        // 她刚发了表情包，但模型忘了带 sticker 字段时：自然触发 1 次群友斗图回击！
+        if (stkUsed === 0 && latestUserStkMsg && Math.random() < dropProb) {
+          const targetIdx = Math.floor(Math.random() * res.groupMsgs.length);
+          const item = res.groupMsgs[targetIdx];
+          if (item) {
+            const rawId = String(item.senderId || '');
+            const pid = /陈序|chenxu/i.test(rawId) ? 'chenxu' : (/家豪|linjiahao/i.test(rawId) ? 'linjiahao' : 'chichuan');
+            const pickId = pickFallbackReplySticker(pid, Array.from(usedNow), latestUserStkMsg.stickerId);
+            if (pickId) {
+              const cleanT = String(item.text || '').trim();
+              item.text = cleanT ? `${cleanT}\n[[GS:${pickId}]]` : `[[GS:${pickId}]]`;
+            }
+          }
+        }
+      } else if (allowStk && sess.kind === 'contact' && Array.isArray(res.bubbles)) {
+        let sid = String(res.sticker || '').trim();
+        if (!isValidStickerId(sid) || recentBlocked.includes(sid)) sid = '';
+        if (!sid && latestUserStkMsg && Math.random() < dropProb) {
+          sid = pickFallbackReplySticker(sess.id, recentBlocked, latestUserStkMsg.stickerId);
+        }
+        if (sid) {
+          if (res.bubbles.length) res.bubbles[res.bubbles.length - 1] = `${String(res.bubbles[res.bubbles.length - 1] || '').trim()}\n[[GS:${sid}]]`;
+          else res.bubbles.push(`[[GS:${sid}]]`);
+        }
+      }
+
+      return res;
+    };
+  }
+
+  /* =========================================================================
+     七、拦截 pushIncomingToChat：把 [[GS:id]] 无缝渲染成真表情包气泡（带错峰）
+     ========================================================================= */
+  const GS_RE = /\[\[GS:([a-zA-Z0-9_-]+)\]\]/g;
+
+  function buildStickerIncomingFields(sess, senderId, stkId) {
+    const p = getPersonInfo(senderId);
+    const dadHit = DAD_STICKERS.find(s => s.id === stkId);
+    const csHit = getCustomStickerObj(stkId);
+    const biHit = BUNNY_STICKERS.find(s => s.id === stkId);
+
+    let stickerKind = 'bunny';
+    let label = '贴纸';
+    let stolen = false;
+
+    if (dadHit) {
+      stickerKind = 'dad';
+      label = dadHit.label;
+      stolen = false;
+    } else if (csHit) {
+      stickerKind = 'custom';
+      label = csHit.aiDesc || csHit.label || '表情包';
+      stolen = true;
+    } else if (biHit) {
+      stickerKind = 'bunny';
+      label = biHit.label;
+      stolen = getVaultFor(p.id).some(v => v.sid === stkId);
+    }
+
+    const base = {
+      type: 'sticker',
+      stickerKind,
+      stickerId: stkId,
+      label,
+      stolen,
+      _fromBanter: true,
+      _skipRecall: true
+    };
+    if (sess.kind === 'group') {
+      base.senderId = p.id;
+      base.senderName = p.name;
+    }
+    return base;
+  }
+
+  const _prevPushIncoming = window.pushIncomingToChat;
+  if (typeof _prevPushIncoming === 'function') {
+    window.pushIncomingToChat = function (chatId, fields) {
+      if (fields && fields.type === 'text' && typeof fields.text === 'string' && fields.text.includes('[[GS:')) {
+        const sess = getChatSession(chatId);
+        const matches = [...fields.text.matchAll(GS_RE)];
+        const stkId = matches[0] ? matches[0][1] : '';
+        const cleanText = fields.text.replace(GS_RE, '').trim();
+        const senderId = fields.senderId || (sess.kind === 'dad' ? 'chichuan' : sess.id);
+
+        if (cleanText) {
+          _prevPushIncoming.call(this, chatId, { ...fields, text: cleanText });
+          if (stkId && isValidStickerId(stkId)) {
+            setTimeout(() => {
+              _prevPushIncoming.call(this, chatId, buildStickerIncomingFields(sess, senderId, stkId));
+            }, 720);
+          }
+          return;
+        }
+        if (stkId && isValidStickerId(stkId)) {
+          return _prevPushIncoming.call(this, chatId, buildStickerIncomingFields(sess, senderId, stkId));
+        }
+      }
+      return _prevPushIncoming.call(this, chatId, fields);
+    };
+  }
+
+  /* =========================================================================
+     八、美化不同角色的「偷存表情包」小标 + 升级抽屉「🖤偷存」为全员偷存夹
+     ========================================================================= */
+  const _prevRenderMsg = window.renderChatMsgHTML;
+  if (typeof _prevRenderMsg === 'function') {
+    window.renderChatMsgHTML = function (m, idx, prevTs, sess) {
+      let html = _prevRenderMsg(m, idx, prevTs, sess);
+      if (m && m.type === 'sticker' && m.side === 'him' && m.stolen) {
+        const sid = sess.kind === 'group' ? (m.senderId || 'chichuan') : sess.id;
+        const tagMap = {
+          chichuan: '🖤 偷存自你',
+          chenxu: '🦊 顺走了你的图',
+          linjiahao: '😏 顺走了妹妹的图',
+          lily: '✨ 偷存自宝贝',
+          johnny: '✨ 偷存自你'
+        };
+        const label = tagMap[sid] || '✨ 偷存自你';
+        html = html.replace('🖤 偷存自你', label);
+      }
+      return html;
+    };
+  }
+
+  function getMergedAllVaults() {
+    ensureStickerVaults();
+    const map = new Map();
+    const whoList = [
+      { id: 'chichuan', short: ST.friend.name.slice(0, 2) },
+      { id: 'linjiahao', short: '家豪' },
+      { id: 'chenxu', short: '陈序' },
+      { id: 'lily', short: '莉莉' },
+      { id: 'johnny', short: '乔尼' }
+    ];
+    whoList.forEach(w => {
+      getVaultFor(w.id).forEach(v => {
+        if (!map.has(v.sid)) map.set(v.sid, { sid: v.sid, label: v.label, owners: [], ts: v.ts || 0 });
+        const item = map.get(v.sid);
+        if (!item.owners.includes(w.short)) item.owners.push(w.short);
+        if ((v.ts || 0) > item.ts) item.ts = v.ts;
+      });
+    });
+    return Array.from(map.values()).sort((a, b) => b.ts - a.ts);
+  }
+
+  const _prevRenderDrawer = window.renderChatDrawerHTML;
+  if (typeof _prevRenderDrawer === 'function') {
+    window.renderChatDrawerHTML = function () {
+      if (RT.drawer !== 'sticker' || RT.stkTab !== 'dad') {
+        const html = _prevRenderDrawer();
+        const cnt = getMergedAllVaults().length;
+        return html.replace(/🖤迟川\(\d+\)/, `🖤偷存(${cnt})`);
+      }
+
+      const merged = getMergedAllVaults();
+      const cMap = new Map((ST.customStickers || []).map(x => [x.id, x]));
+      const bMap = new Map(BUNNY_STICKERS.map(x => [x.id, x]));
+      const freq = ST.friend.dadStkFreq || 'normal';
+      const sess = getChatSession(RT.activeChatId);
+
+      const body = `
+        <div class="flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+          <div class="wx-freq-bar">
+            <span class="text-[11px]" style="color:var(--text-sub)">斗图频率：</span>
+            ${[['rare', '偶尔'], ['normal', '适中'], ['often', '爱斗图'], ['off', '关闭']].map(([k, n]) =>
+              `<button type="button" class="wx-freq-chip ${freq === k ? 'on' : ''}" data-vs-freq="${k}">${n}</button>`
+            ).join('')}
+          </div>
+          <button type="button" id="dTryAnyStk" class="wx-pill-green text-[11px] py-0.5">✨ 逗${sess.kind === 'group' ? '群友' : 'TA'}斗个图</button>
+        </div>
+
+        <div class="text-[11.5px] font-semibold mb-1.5" style="color:var(--text-sub)">🖤 大家偷偷顺走的你的表情包 (${merged.length})</div>
+        ${merged.length ? `<div class="stk-grid mb-3">${merged.map(v => {
+          const cs = cMap.get(v.sid), bi = bMap.get(v.sid);
+          const tip = getStickerDisplayDesc(v.sid, v.label);
+          return `<div class="stk-cell" data-stktip="AI已识别：${esc(tip)}｜偷存者：${esc(v.owners.join('、'))}">
+            ${cs ? `<img src="${cs.data}" alt="">` : (bi ? bi.svg : `<span class="text-[10.5px]">${esc(v.label)}</span>`)}
+            <div class="wx-thief-tags"><span class="wx-thief-chip">${esc(v.owners.slice(0, 2).join('·'))}</span></div>
+            <button type="button" class="stk-del-x" data-vs-rm="${esc(v.sid)}">×</button>
+          </div>`;
+        }).join('')}</div>` : `<div class="text-[11.5px] py-3 px-2 rounded-lg mb-3 text-center" style="background:var(--bg-card);color:var(--text-dim)">发几张表情包给他们，迟川和群友就会悄悄长按顺走存进这里 😏</div>`}
+
+        <div class="text-[11.5px] font-semibold mb-1.5" style="color:var(--text-sub)">✦ 迟川专属黑猫 (${DAD_STICKERS.length})</div>
+        <div class="stk-grid">${DAD_STICKERS.map(s => `<button type="button" class="stk-cell" style="background:#19141f" data-stktip="迟川专属「${esc(s.label)}」">${s.svg}</button>`).join('')}</div>`;
+
+      return `
+        <div class="drawer-body no-sb">${body}</div>
+        <div class="drawer-tabs">
+          <div class="flex items-center gap-1 overflow-x-auto no-sb">
+            <button type="button" class="d-tab" data-dtab="bunny">🐰贴纸</button>
+            <button type="button" class="d-tab" data-dtab="fav">♥收藏(${ST.customStickers.length})</button>
+            <button type="button" class="d-tab" data-dtab="emoji">☺Emoji</button>
+            <button type="button" class="d-tab on" data-dtab="dad">🖤偷存(${merged.length})</button>
+          </div>
+          <button type="button" id="dCls" class="d-tab">收起</button>
+        </div>`;
+    };
+  }
+
+  const _prevRenderChat = window.renderChat;
+  if (typeof _prevRenderChat === 'function') {
+    window.renderChat = function (scrollToBottom = false) {
+      _prevRenderChat(scrollToBottom);
+      const root = $('chatLayer');
+      if (!root || RT.drawer !== 'sticker' || RT.stkTab !== 'dad') return;
+
+      root.querySelectorAll('[data-vs-freq]').forEach(b => {
+        b.onclick = () => {
+          SFX.tap();
+          ST.friend.dadStkFreq = b.dataset.vsFreq;
+          saveST();
+          window.renderChat(false);
+          toast(`已将全员斗图频率设为「${b.textContent}」✦`);
+        };
+      });
+
+      root.querySelectorAll('[data-vs-rm]').forEach(b => {
+        b.onclick = e => {
+          e.stopPropagation();
+          SFX.tap();
+          removeFromAllVaults(b.dataset.vsRm);
+          saveST();
+          window.renderChat(false);
+          toast('已从大家的偷存夹里移除');
+        };
+      });
+
+      const tryBtn = document.getElementById('dTryAnyStk');
+      if (tryBtn) {
+        tryBtn.onclick = () => {
+          SFX.tap();
+          RT.drawer = null;
+          const sess = getChatSession(RT.activeChatId);
+          const recent = getRecentAiStickerIds(sess.msgs, 4);
+          let pid = sess.kind === 'dad' ? 'chichuan' : sess.id;
+          if (sess.kind === 'group') {
+            const pool = ['linjiahao', 'chenxu', 'chichuan'];
+            pid = pool[Math.floor(Math.random() * pool.length)];
+          }
+          const stkId = pickFallbackReplySticker(pid, recent, '');
+          if (stkId) {
+            pushIncomingToChat(sess.id, buildStickerIncomingFields(sess, pid, stkId));
+          }
+        };
+      }
+    };
+  }
+})();
+</script>
 </body>
 </html>
