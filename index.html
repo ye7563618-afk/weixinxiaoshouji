@@ -9823,5 +9823,998 @@ ${taskRule}
   }
 })();
 </script>
+<style>
+  /* 个人主页备注下方显示真微信同款「微信昵称」小字 + 快捷修改按钮 */
+  .wx-prof-nick-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+  .wx-prof-edit-chip {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--wx-blue);
+    background: var(--bg-page);
+    border: 0.5px solid var(--line);
+  }
+</style>
+<script>
+(function () {
+  if (window.__WX_V2_NAMES_MOMENTS_RECALL_V1) return;
+  window.__WX_V2_NAMES_MOMENTS_RECALL_V1 = true;
+
+  /* =========================================================================
+     一、微信昵称（wxName）与备注名（remark）彻底分离体系
+     ========================================================================= */
+  const REAL_NAMES = {
+    chichuan: '迟川',
+    chenxu: '陈序',
+    linjiahao: '林家豪',
+    lily: '莉莉',
+    johnny: '乔尼'
+  };
+
+  function ensureNameSchema() {
+    if (!ST.nameDisplay || typeof ST.nameDisplay !== 'object') {
+      ST.nameDisplay = { publicUseWxName: true };
+    }
+    if (typeof ST.nameDisplay.publicUseWxName !== 'boolean') {
+      ST.nameDisplay.publicUseWxName = true;
+    }
+
+    // 1) 初始化迟川的 微信昵称 vs 备注名（自动把你之前填在 name 里的备注分离出来！）
+    if (ST.friend) {
+      if (!ST.friend.realName) ST.friend.realName = '迟川';
+      if (ST.friend.wxName === undefined) {
+        const cur = String(ST.friend.name || '').trim();
+        if (cur && cur !== '迟川' && cur !== 'Cyrus') {
+          ST.friend.remark = cur;
+          ST.friend.wxName = '迟川';
+        } else {
+          ST.friend.remark = ST.friend.remark || '';
+          ST.friend.wxName = cur || '迟川';
+        }
+      }
+      if (ST.friend.remark === undefined) ST.friend.remark = '';
+      ST.friend.name = ST.friend.remark || ST.friend.wxName || '迟川';
+    }
+
+    // 2) 初始化所有好友的 微信昵称 vs 备注名
+    (ST.contacts || []).forEach(c => {
+      if (!c) return;
+      if (!c.realName) c.realName = REAL_NAMES[c.id] || c.shortName || c.name;
+      if (c.wxName === undefined) {
+        // 默认把陈序哥哥的备注留作「陈序哥哥」、微信名留作「陈序」，或保持现有名称
+        if (c.id === 'chenxu' && c.name === '陈序哥哥') {
+          c.remark = '陈序哥哥';
+          c.wxName = '陈序';
+        } else {
+          c.wxName = c.name || c.realName;
+          c.remark = c.remark || '';
+        }
+      }
+      if (c.remark === undefined) c.remark = '';
+      c.name = c.remark || c.wxName || c.realName;
+    });
+  }
+  ensureNameSchema();
+
+  // 把任何历史名字/备注/别名（如 迟川 / Cyrus / 爸爸૮(...) / 最爱的爸爸）统一映射回唯一 ID
+  function resolvePersonId(raw) {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    if (!s) return '';
+    if (s === 'me' || s === ST.user.name || s === '迟琰') return 'me';
+
+    const dadAliases = new Set([
+      'chichuan', '迟川', 'Cyrus', 'cyrus',
+      ST.friend.realName, ST.friend.wxName, ST.friend.remark, ST.friend.name
+    ].filter(Boolean));
+    if (dadAliases.has(s) || /爸爸|迟川|cyrus/i.test(s)) return 'chichuan';
+
+    for (const c of (ST.contacts || [])) {
+      if (!c) continue;
+      const aliases = [c.id, c.realName, c.wxName, c.remark, c.name, c.shortName].filter(Boolean);
+      if (aliases.includes(s)) return c.id;
+    }
+    return '';
+  }
+
+  // scene: 'private'（微信列表/私聊顶栏 → 优先备注） | 'public'（朋友圈/群聊 → 默认微信名） | 'wx'（强制微信名）
+  function getDisplayName(idOrName, scene = 'public') {
+    ensureNameSchema();
+    const id = resolvePersonId(idOrName);
+    if (id === 'me') return ST.user.name;
+
+    if (id === 'chichuan') {
+      const wx = (ST.friend.wxName || '迟川').trim();
+      const rm = (ST.friend.remark || '').trim();
+      if (scene === 'wx') return wx;
+      if (scene === 'private') return rm || wx;
+      return ST.nameDisplay.publicUseWxName ? wx : (rm || wx);
+    }
+
+    const c = (ST.contacts || []).find(x => x.id === id);
+    if (c) {
+      const wx = (c.wxName || c.realName || c.name).trim();
+      const rm = (c.remark || '').trim();
+      if (scene === 'wx') return wx;
+      if (scene === 'private') return rm || wx;
+      return ST.nameDisplay.publicUseWxName ? wx : (rm || wx);
+    }
+
+    return String(idOrName || '好友').replace(/^name:/, '');
+  }
+
+  window.getDisplayName = getDisplayName;
+  window.resolvePersonId = resolvePersonId;
+
+  // 升级 getPersonInfo & resolveMomentAuthorKey：任何别名都能精准匹配本人
+  const _prevGetPersonInfo = window.getPersonInfo;
+  window.getPersonInfo = function (key) {
+    const id = resolvePersonId(key);
+    const info = _prevGetPersonInfo(id || key);
+    if (id === 'chichuan') {
+      return {
+        ...info,
+        id: 'chichuan',
+        realName: ST.friend.realName || '迟川',
+        wxName: ST.friend.wxName || '迟川',
+        remark: ST.friend.remark || '',
+        name: ST.friend.remark || ST.friend.wxName || '迟川'
+      };
+    }
+    const c = (ST.contacts || []).find(x => x.id === id);
+    if (c) {
+      return {
+        ...info,
+        id: c.id,
+        realName: c.realName || c.name,
+        wxName: c.wxName || c.name,
+        remark: c.remark || '',
+        name: c.remark || c.wxName || c.realName
+      };
+    }
+    return info;
+  };
+
+  window.resolveMomentAuthorKey = function (m) {
+    if (!m) return 'chichuan';
+    const byId = resolvePersonId(m.authorId);
+    if (byId) return byId;
+    const byAuthor = resolvePersonId(m.author);
+    if (byAuthor) return byAuthor;
+    if (m.isDad) return 'chichuan';
+    return 'name:' + (m.author || '好友');
+  };
+
+  // 自动清洗与去重历史朋友圈的作者名、点赞人和评论人（彻底消灭“迟川，爸爸૮(...)”重复点赞！）
+  function normalizeMomentsData(doSave = false) {
+    if (!Array.isArray(ST.moments)) return;
+    let changed = false;
+
+    ST.moments.forEach(m => {
+      if (!m) return;
+      const aid = window.resolveMomentAuthorKey(m);
+      if (aid && !aid.startsWith('name:')) {
+        if (m.authorId !== aid) { m.authorId = aid; changed = true; }
+        const pubA = getDisplayName(aid, 'public');
+        if (m.author !== pubA) { m.author = pubA; changed = true; }
+      }
+
+      if (Array.isArray(m.likers)) {
+        const seen = new Set();
+        const nextLikers = [];
+        m.likers.forEach(lk => {
+          const lid = resolvePersonId(lk);
+          const dedupKey = lid || ('raw:' + String(lk || '').trim());
+          if (!dedupKey || seen.has(dedupKey)) { changed = true; return; }
+          seen.add(dedupKey);
+          const disp = lid ? getDisplayName(lid, 'public') : String(lk).trim();
+          if (disp !== lk) changed = true;
+          nextLikers.push(disp);
+        });
+        m.likers = nextLikers;
+      }
+
+      if (Array.isArray(m.comments)) {
+        m.comments.forEach(c => {
+          if (!c) return;
+          const cid = resolvePersonId(c.a);
+          if (cid) {
+            const disp = getDisplayName(cid, 'public');
+            if (c.a !== disp) { c.a = disp; changed = true; }
+          }
+          if (c.replyTo) {
+            const rid = resolvePersonId(c.replyTo);
+            if (rid) {
+              const rDisp = getDisplayName(rid, 'public');
+              if (c.replyTo !== rDisp) { c.replyTo = rDisp; changed = true; }
+            }
+          }
+        });
+      }
+    });
+
+    if (changed && doSave) saveST();
+  }
+  normalizeMomentsData(true);
+
+  // 快捷编辑「备注名 + 微信昵称」弹窗（主页、好友配置都能直接点开）
+  window.openEditNameRemarkModal = function (personKey) {
+    const id = resolvePersonId(personKey);
+    if (!id || id === 'me') return;
+    const isDad = id === 'chichuan';
+    const obj = isDad ? ST.friend : (ST.contacts || []).find(c => c.id === id);
+    if (!obj) return;
+
+    SFX.tap();
+    const paint = () => {
+      openModal(`
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <strong class="text-[15px]">设置备注与微信昵称</strong>
+            <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button>
+          </div>
+          <div>
+            <div class="text-[11.5px] mb-1" style="color:var(--text-sub)">我对 TA 的备注（显示在微信列表与私聊顶栏，留空则用微信名）</div>
+            <input id="enRemark" class="wx-inp" value="${esc(obj.remark || '')}" placeholder="如：最爱的爸爸💗 / 陈序哥哥" />
+          </div>
+          <div>
+            <div class="text-[11.5px] mb-1" style="color:var(--text-sub)">TA 自己的微信昵称（显示在主页昵称、朋友圈与群聊）</div>
+            <input id="enWxName" class="wx-inp" value="${esc(obj.wxName || obj.realName || '')}" placeholder="如：Cyrus / 迟川" />
+          </div>
+          <div class="flex items-center justify-between p-2.5 rounded-lg" style="background:var(--bg-page)">
+            <div>
+              <div class="text-[13px] font-medium">朋友圈与群聊显示微信昵称</div>
+              <div class="text-[11px]" style="color:var(--text-sub)">开启后备注仅用于私聊，朋友圈/群聊更像真微信</div>
+            </div>
+            <button type="button" id="enPubSw" class="wx-sw ${ST.nameDisplay.publicUseWxName ? 'on' : ''}"><i></i></button>
+          </div>
+          <button type="button" id="enSaveBtn" class="wx-btn-green">保存设置 ✦</button>
+        </div>`);
+
+      $('enPubSw').onclick = () => {
+        obj.remark = $('enRemark').value.trim();
+        obj.wxName = $('enWxName').value.trim() || obj.wxName || obj.realName;
+        ST.nameDisplay.publicUseWxName = !ST.nameDisplay.publicUseWxName;
+        saveST();
+        paint();
+      };
+
+      $('enSaveBtn').onclick = () => {
+        obj.remark = $('enRemark').value.trim();
+        obj.wxName = $('enWxName').value.trim() || obj.realName || (isDad ? '迟川' : '好友');
+        obj.name = obj.remark || obj.wxName;
+        normalizeMomentsData(false);
+        saveST();
+        closeModal();
+        SFX.soft();
+        if (RT.profileKey) window.renderPersonalProfile();
+        if (RT.configView) window.renderConfigLayer();
+        if (RT.chatOpen) window.renderChat(false);
+        renderMain();
+        toast('备注与微信昵称已分开保存 ✦');
+      };
+    };
+    paint();
+  };
+
+  /* =========================================================================
+     二、朋友圈社交圈隔离 + 精准人际语气（彻底治好陌生人乱评、迟川对陈序哄老婆！）
+     ========================================================================= */
+  function getMomentCircle(authorId) {
+    const customContacts = (ST.contacts || [])
+      .map(c => c.id)
+      .filter(id => !['chenxu', 'linjiahao', 'lily', 'johnny'].includes(id));
+
+    if (authorId === 'me') {
+      return ['chichuan', 'chenxu', 'linjiahao', 'lily', 'johnny', ...customContacts];
+    }
+    if (authorId === 'chichuan') {
+      // 迟川的朋友圈：国内熟人圈（陈序、林家豪）为主，偶尔莉莉吃狗粮
+      return Math.random() < 0.25 ? ['chenxu', 'linjiahao', 'lily'] : ['chenxu', 'linjiahao'];
+    }
+    if (authorId === 'chenxu') {
+      // 陈序的加班/工作朋友圈：只有上海熟人迟川、林家豪认识他！伦敦的莉莉和乔尼绝不乱入！
+      return ['chichuan', 'linjiahao'];
+    }
+    if (authorId === 'linjiahao') {
+      // 林家豪的朋友圈：上海亲友迟川、陈序
+      return ['chichuan', 'chenxu'];
+    }
+    if (authorId === 'lily') {
+      // 莉莉的朋友圈：伦敦圈哥哥乔尼
+      return ['johnny'];
+    }
+    if (authorId === 'johnny') {
+      // 乔尼的朋友圈：伦敦圈妹妹莉莉
+      return ['lily'];
+    }
+    return ['chichuan'];
+  }
+
+  function getRelationGuide(commenterId, authorId) {
+    const map = {
+      'chichuan->me': `你是迟川（39岁新岚董事长，迟琰恋人，绝不戴眼镜）。你正在评论恋人迟琰的朋友圈：低沉克制又护短宠溺，叫她「${ST.friend.callMe || '宝宝'}」或「琰琰」。`,
+      'chichuan->chenxu': `你是迟川（39岁新岚董事长），正在评论二十年损友「陈序」的朋友圈！绝对不能温柔哄他，严禁说“温热汤/胃里别空着”这种对恋人的宠溺词！请用极简、冷淡、带点互损调侃的老友口吻（如吐槽他效率低、调侃他加班、或顺着迟琰评论里的奖金梗淡淡接一句），叫他「陈序」。`,
+      'chichuan->linjiahao': `你是迟川（39岁新岚董事长），正在评论迟琰亲哥「林家豪」的朋友圈。用沉稳简短的长辈/准妹夫口吻，叫他「家豪」。`,
+      'chichuan->lily': `你是迟川，正在评论迟琰闺蜜莉莉的朋友圈。礼貌克制、简短有分寸，叫她「莉莉」。`,
+
+      'chenxu->me': `你是陈序（39岁战略顾问，迟琰最护短的陈序哥哥），正在评论迟琰的朋友圈：风趣护短、顺手调侃老迟，叫她「小琰」或「琰琰」。`,
+      'chenxu->chichuan': `你是陈序（迟川二十年损友），正在评论迟川的朋友圈：嘴贫拆台老迟双标、偶尔拿他黑历史打趣，叫他「老迟」。`,
+      'chenxu->linjiahao': `你是陈序，正在评论林家豪的朋友圈：哥哥/前辈带点毒舌幽默，叫他「家豪」或「小子」。`,
+
+      'linjiahao->me': `你是林家豪（21岁半，迟琰亲哥哥，上海大厂实习生），正在评论亲妹妹迟琰的朋友圈：阳光爽朗宠妹，叫她「琰琰」或「妹妹」。`,
+      'linjiahao->chichuan': `你是林家豪（21岁半，迟琰亲哥哥），正在评论迟川的朋友圈：清爽有礼貌又带点活泼，必须叫迟川「迟叔叔」！`,
+      'linjiahao->chenxu': `你是林家豪（21岁半，迟琰亲哥哥），正在评论陈序的朋友圈：爽朗晚辈关心/调侃，必须叫陈序「陈哥」！`,
+
+      'lily->me': `你是莉莉（迟琰在英国的铁闺蜜，人在伦敦），正在评论迟琰的朋友圈：明朗甜美、超爱捧场吃糖，叫她「宝贝」或「琰琰」。`,
+      'lily->johnny': `你是莉莉，正在评论亲哥乔尼的朋友圈：鬼马妹妹日常吐槽或撒娇，叫他「哥」或「乔尼」。`,
+      'lily->chichuan': `你是莉莉（迟琰的闺蜜），正在评论迟川的朋友圈：礼貌带点调皮磕糖，叫他「迟总」或「迟川」。`,
+
+      'johnny->me': `你是乔尼（莉莉的哥哥，伦敦绅士），正在评论迟琰的朋友圈：温和有分寸、带一点英伦冷幽默，叫她「迟琰」。`,
+      'johnny->lily': `你是乔尼，正在评论亲妹妹莉莉的朋友圈：无奈又宠溺地温和拆台，叫她「莉莉」。`
+    };
+    const key = `${commenterId}->${authorId}`;
+    if (map[key]) return map[key];
+    const c = (ST.contacts || []).find(x => x.id === commenterId);
+    const authorName = authorId === 'me' ? ST.user.name : getDisplayName(authorId, 'public');
+    return `你是${c ? c.name : getDisplayName(commenterId, 'public')}（${c ? c.relation : '微信好友'}），正在评论「${authorName}」的朋友圈，请严格贴合自身性格简短自然互动。`;
+  }
+
+  function buildCleanOfflineComment(commenterId, authorId) {
+    const key = `${commenterId}->${authorId}`;
+    const fb = {
+      'chichuan->me': `刚刷到，今天心情这么好？`,
+      'chichuan->chenxu': `少喝点黑咖啡，把报告收尾早点回去。`,
+      'chichuan->linjiahao': `周末来之前提前说一声。`,
+      'chenxu->me': `小琰这条发得不错，老迟肯定已经截图收藏了哈哈。`,
+      'chenxu->chichuan': `老迟你这朋友圈越来越顾家了，冰山人设彻底崩塌。`,
+      'chenxu->linjiahao': `家豪这精力真让人羡慕，明天实习别迟到啊小子。`,
+      'linjiahao->me': `哈哈哈哈给妹妹点赞！看着超好玩～`,
+      'linjiahao->chichuan': `迟叔叔周末见！我顺路带甜点过去～`,
+      'linjiahao->chenxu': `陈哥辛苦了！周五晚上别硬扛，早点收工放松一下！`,
+      'lily->me': `啊啊啊宝贝发动态啦！！隔着时差火速来点赞🥺✨`,
+      'lily->johnny': `哥你别老在朋友圈拆我台！！`,
+      'johnny->me': `很有生活气息的分享，上海入冬记得保暖。`,
+      'johnny->lily': `顺便提醒一句，出门别再把围巾落店里了。`
+    };
+    return fb[key] || '赞一个，看着挺不错的！';
+  }
+
+  function refreshMomentInPlace(m) {
+    const idx = ST.moments.indexOf(m);
+    if (idx === -1) return;
+    const box = document.querySelector(`[data-mom-interact="${idx}"]`);
+    if (box) box.innerHTML = window.renderMomentsInteractBox(m);
+    const albumBox = document.querySelector(`[data-album-interact="${idx}"]`);
+    if (albumBox) albumBox.innerHTML = window.renderMomentsInteractBox(m);
+  }
+
+  async function smartSummonFriendsToMoment(m, silentStart = false) {
+    if (!m || m._summoning) return;
+    m._summoning = true;
+
+    const authorId = window.resolveMomentAuthorKey(m);
+    const authorName = authorId === 'me' ? ST.user.name : getDisplayName(authorId, 'public');
+    const circle = getMomentCircle(authorId).filter(id => id !== authorId && id !== 'me');
+
+    const commentedIds = new Set((m.comments || []).map(c => resolvePersonId(c.a)).filter(Boolean));
+    let candidates = circle.filter(id => !commentedIds.has(id));
+    let followUpMode = false;
+
+    if (!candidates.length) {
+      // 该好友圈里的人都已经评过一轮了：让动态主人或圈内熟人自然续聊 1~2 句，绝不硬拉外圈陌生人！
+      followUpMode = true;
+      candidates = authorId !== 'me' && !authorId.startsWith('name:')
+        ? [authorId, ...circle.slice(0, 1)]
+        : circle.slice(0, 2);
+    } else {
+      // 最多一次来 3 位圈内好友，迟川优先
+      const hasDad = candidates.includes('chichuan');
+      const rest = candidates.filter(id => id !== 'chichuan').sort(() => Math.random() - 0.5);
+      candidates = hasDad ? ['chichuan', ...rest.slice(0, 2)] : rest.slice(0, 3);
+    }
+
+    if (!candidates.length) {
+      m._summoning = false;
+      return toast('这条动态的好友圈都来互动过啦～');
+    }
+
+    if (!silentStart) toast(followUpMode ? '圈内好友接着聊起来了…' : '共同好友正在赶来点赞评论…');
+
+    let results = [];
+    if (isApiReady()) {
+      try {
+        const specs = candidates.map(id => `- speakerId="${id}"（${getDisplayName(id, 'public')}）：${getRelationGuide(id, authorId)}`).join('\n');
+        const existingCmts = (m.comments || []).map(c => `${c.a}${c.replyTo ? ` 回复 ${c.replyTo}` : ''}：${c.t}`).join('\n');
+
+        const j = await callAPI({
+          systemPrompt: `你是微信朋友圈真实评论生成器。
+【动态发布者】${authorName}（ID: ${authorId}）
+【本轮参与评论的熟人（严格遵守每个人对发布者的真实关系与称呼，绝不串语气！）】
+${specs}
+
+【防出戏最高铁律】
+1. 严格看清这条动态是「${authorName}」发的！如果发布者不是 ${ST.user.name}，绝对不要把发布者错当成 ${ST.user.name} 去哄！
+2. 迟川对陈序是二十年毒舌老友，说话简短带互损，严禁对陈序说“温热汤/别空腹”等恋人宠溺台词！
+3. 如果下方已有评论（特别是 ${ST.user.name} 刚留的评论），评论者可以自然顺着她的评论接茬或回复她（需要定向回复某人时可填 "replyTo":"精确人名"，否则留空 ""）。
+4. 每人只写 1 条 8~34 字极度自然的朋友圈短评，严禁代替 ${ST.user.name} 发言。
+5. 严格返回 JSON：{"comments":[{"speakerId":"精确ID","replyTo":"","t":"评论内容"}]}`,
+          userPrompt: `动态发布者：${authorName}\n动态文案：${m.text || '（配图动态）'}\n${existingCmts ? `已有评论区：\n${existingCmts}\n` : ''}\n请为以上 ${candidates.length} 位熟人生成自然贴合关系的评论：`,
+          visionDataUrl: m.photoUrl || null,
+          temperature: 0.78
+        });
+
+        if (j && Array.isArray(j.comments) && j.comments.length) {
+          results = j.comments
+            .filter(c => c && c.t)
+            .map(c => {
+              const sid = resolvePersonId(c.speakerId || c.a) || candidates[0];
+              if (!candidates.includes(sid)) return null;
+              const rId = resolvePersonId(c.replyTo);
+              return {
+                id: sid,
+                a: getDisplayName(sid, 'public'),
+                replyTo: rId && rId !== sid ? getDisplayName(rId, 'public') : '',
+                t: String(c.t).trim()
+              };
+            })
+            .filter(Boolean)
+            .slice(0, 3);
+        }
+      } catch (err) {
+        if (!silentStart) toast(`API 繁忙，好友先用快捷评论来啦`);
+      }
+    }
+
+    if (!results.length) {
+      results = candidates.map(id => ({
+        id,
+        a: getDisplayName(id, 'public'),
+        replyTo: '',
+        t: buildCleanOfflineComment(id, authorId)
+      }));
+    }
+
+    m.likers = Array.isArray(m.likers) ? m.likers : [];
+    m.comments = Array.isArray(m.comments) ? m.comments : [];
+
+    results.forEach((cm, i) => {
+      setTimeout(() => {
+        const pushObj = cm.replyTo ? { a: cm.a, replyTo: cm.replyTo, t: cm.t } : { a: cm.a, t: cm.t };
+        m.comments.push(pushObj);
+        // 仅当评论者不是发布者本人、且点赞区未重复时点赞
+        if (cm.id !== authorId && !m.likers.some(lk => resolvePersonId(lk) === cm.id)) {
+          m.likers.push(cm.a);
+        }
+        normalizeMomentsData(false);
+        saveST();
+        SFX.msg();
+        refreshMomentInPlace(m);
+        if (i === results.length - 1) {
+          m._summoning = false;
+          toast(`收到了 ${results.length} 条朋友圈新评论 ✦`, 2000);
+        }
+      }, 650 + i * 1050);
+    });
+  }
+
+  // 重写好友发朋友圈 & 迟川发朋友圈：只让真社交圈里的熟人初始点赞，并用微信名
+  window.generateFriendMoment = async function () {
+    const pool = ST.contacts || [];
+    if (!pool.length) return;
+    const c = pool[Math.floor(Math.random() * pool.length)];
+    const dispName = getDisplayName(c.id, 'public');
+    toast(`${dispName} 正在编辑新朋友圈…`);
+
+    const fb = {
+      chenxu: '年底项目排得密不透风，咖啡续命一整天。周五晚上能准点收工就算赢。',
+      linjiahao: '终于熬到周五下班！路过锦江路顺手买盒原味栗子蛋糕，这周也算圆满收尾。',
+      lily: '伦敦难得放晴，和乔尼散步路过泰晤士河，买了热伯爵茶和原味司康，心情满分 🇬🇧☕️',
+      johnny: '给家里唱片机换了新唱针，初冬雨天听爵士刚好。顺便帮某位妹妹收好了落下的雨伞。'
+    };
+    let text = fb[c.id] || '记录一下今天的日常。';
+    if (isApiReady()) {
+      try {
+        const prev = ST.moments.slice(0, 6).map(x => x.text.slice(0, 20)).join(' / ');
+        const j = await callAPI({
+          systemPrompt: window.buildContactSystemPrompt(c),
+          userPrompt: `请以「${c.realName || c.wxName}」的口吻发一条自然真实的微信朋友圈（35~80字，生活感强，避开重复：${prev}）。返回JSON：{"text":"正文"}`,
+          temperature: 0.84
+        });
+        if (j && (j.text || j.bubbles?.[0])) text = String(j.text || j.bubbles[0]).trim();
+      } catch {}
+    }
+
+    const circle = getMomentCircle(c.id);
+    const seedLikers = circle.length ? [getDisplayName(circle[0], 'public')] : [];
+    ST.moments.unshift({
+      id: 'mom_' + Date.now(), authorId: c.id, author: dispName, isDad: false, ts: Date.now(),
+      text, photoUrl: '', liked: false, likers: seedLikers, comments: []
+    });
+    saveST(); SFX.msg();
+    if (RT.tab === 'moments') window.renderMomentsTab(false);
+    toast(`${dispName} 发了一条新朋友圈 ✦`);
+  };
+
+  window.generateDadMoment = async function () {
+    const dispName = getDisplayName('chichuan', 'public');
+    toast(`${dispName} 正在编辑图文朋友圈…`);
+    const photo = ST.photos[Math.floor(Math.random() * ST.photos.length)];
+    let text = `初冬傍晚风挺凉，刚处理完手头的事。拍一张留档。`;
+    if (isApiReady()) {
+      try {
+        const prev = ST.moments.slice(0, 5).map(x => x.text.slice(0, 20)).join(' / ');
+        const j = await callAPI({
+          systemPrompt: window.buildSystemPrompt('发一条图文朋友圈'),
+          userPrompt: `结合当前真实时间与这张配图（${photo?.tag || '日常'}：${photo?.desc || ''}），写一条全新克制自然的微信朋友圈文案（30~75字，不要硬塞设定词，避开重复：${prev}）。返回JSON：{"text":"文案"}`,
+          temperature: 0.82
+        });
+        if (j && (j.text || j.bubbles?.[0])) text = String(j.text || j.bubbles[0]).trim();
+      } catch {}
+    }
+    ST.moments.unshift({
+      id: 'mom_' + Date.now(), authorId: 'chichuan', author: dispName, isDad: true, ts: Date.now(),
+      text, photoUrl: photo ? photo.url : '', liked: false,
+      likers: [getDisplayName('chenxu', 'public'), getDisplayName('linjiahao', 'public')],
+      comments: []
+    });
+    saveST(); SFX.msg();
+    if (RT.tab === 'moments') window.renderMomentsTab(false);
+    toast(`${dispName} 发了一条新朋友圈 ✦`);
+  };
+
+  // 重写「发表我的朋友圈」：改用新圈子摇人
+  window.openNewMomentModal = function () {
+    let pickedUrl = '';
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">发表朋友圈</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <textarea id="nmTxt" rows="3" class="wx-inp" placeholder="这一刻的想法…"></textarea>
+        <div id="nmImgWrap" class="hidden"><img id="nmImgPrev" class="max-h-36 rounded-lg object-cover" /></div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="nmPickImg" class="wx-btn-soft">+ 添加配图</button>
+          <button type="button" id="nmPub" class="wx-btn-green">发表</button>
+        </div>
+      </div>`);
+    $('nmPickImg').onclick = () => {
+      RT.fileTarget = 'momentDraft';
+      window.__onMomentDraftImg = url => {
+        pickedUrl = url;
+        $('nmImgPrev').src = url;
+        $('nmImgWrap').classList.remove('hidden');
+      };
+      $('imgPicker').value = ''; $('imgPicker').click();
+    };
+    $('nmPub').onclick = () => {
+      const text = $('nmTxt').value.trim();
+      if (!text && !pickedUrl) return toast('写点内容或选张照片吧');
+      const m = { id: 'mom_' + Date.now(), authorId: 'me', author: ST.user.name, isDad: false, ts: Date.now(), text, photoUrl: pickedUrl, liked: false, likers: [], comments: [] };
+      ST.moments.unshift(m);
+      saveST(); closeModal(); SFX.soft(); window.renderMomentsTab(false);
+      smartSummonFriendsToMoment(m, false);
+    };
+  };
+
+  // 重写评论 & 轻触单条评论回复：精准识别回复对象与动态发布者，绝不串名
+  window.openMomentReplyModal = function (momIdx, targetComment) {
+    const m = ST.moments[momIdx];
+    if (!m || !targetComment) return;
+    const targetId = resolvePersonId(targetComment.a);
+    const targetDisp = targetId ? getDisplayName(targetId, 'public') : targetComment.a;
+    SFX.tap();
+
+    if (targetId === 'me') {
+      openModal(`
+        <div class="flex flex-col gap-2.5">
+          <div class="text-[13px] px-1" style="color:var(--text-sub)">你的评论：“${esc(targetComment.t)}”</div>
+          <button type="button" id="cmSelfDel" class="wx-btn-soft" style="color:#fa5151">删除这条评论</button>
+          <button type="button" id="cmSelfAdd" class="wx-btn-green">再补充一条评论</button>
+          <button type="button" onclick="closeModal()" class="wx-btn-soft">取消</button>
+        </div>`);
+      $('cmSelfDel').onclick = () => {
+        const ci = m.comments.indexOf(targetComment);
+        if (ci > -1) m.comments.splice(ci, 1);
+        saveST(); closeModal(); refreshMomentInPlace(m); toast('已删除该条评论');
+      };
+      $('cmSelfAdd').onclick = () => { closeModal(); window.openMomentCommentModal(momIdx); };
+      return;
+    }
+
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+          <strong class="text-[15px]">回复 ${esc(targetDisp)}</strong>
+          <button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button>
+        </div>
+        <div class="text-[12px] p-2.5 rounded-lg" style="background:var(--bg-page);color:var(--text-sub)">
+          <strong style="color:var(--wx-blue)">${esc(targetDisp)}</strong>：${esc(targetComment.t)}
+        </div>
+        <input id="mrTxt" class="wx-inp" placeholder="回复 ${esc(targetDisp)}…" />
+        <button type="button" id="mrSend" class="wx-btn-green">发送回复</button>
+      </div>`);
+    setTimeout(() => $('mrTxt')?.focus(), 50);
+
+    $('mrSend').onclick = async () => {
+      const txt = $('mrTxt').value.trim();
+      if (!txt) return;
+      m.comments = m.comments || [];
+      m.comments.push({ a: ST.user.name, replyTo: targetDisp, t: txt });
+      saveST(); closeModal(); SFX.tap(); refreshMomentInPlace(m);
+
+      const rid = targetId || 'chichuan';
+      const rDisp = getDisplayName(rid, 'public');
+      const authorId = window.resolveMomentAuthorKey(m);
+      const authorDisp = authorId === 'me' ? ST.user.name : getDisplayName(authorId, 'public');
+      let replyTxt = buildCleanOfflineComment(rid, 'me');
+
+      if (isApiReady()) {
+        try {
+          const cObj = rid === 'chichuan' ? null : (ST.contacts || []).find(x => x.id === rid);
+          const sys = cObj ? window.buildContactSystemPrompt(cObj) : window.buildSystemPrompt(txt);
+          const recentThread = m.comments.slice(-6).map(c => `${c.a}${c.replyTo ? ` 回复 ${c.replyTo}` : ''}：${c.t}`).join('\n');
+          const j = await callAPI({
+            systemPrompt: sys,
+            userPrompt: `朋友圈发布者：${authorDisp}\n朋友圈正文：${m.text || '（配图）'}\n评论区：\n${recentThread}\n\n${ST.user.name}定向回复了你：“${txt}”。请以你本人自然松弛的口吻简短回一句（8~32字）。返回JSON：{"r":"你的回复"}`,
+            temperature: 0.78
+          });
+          if (j && (j.r || j.reply || j.bubbles?.[0])) replyTxt = String(j.r || j.reply || j.bubbles[0]).trim();
+        } catch {}
+      }
+
+      setTimeout(() => {
+        m.comments.push({ a: rDisp, replyTo: ST.user.name, t: replyTxt });
+        saveST(); SFX.msg(); refreshMomentInPlace(m);
+      }, 900);
+    };
+  };
+
+  window.openMomentCommentModal = function (idx) {
+    const m = ST.moments[idx];
+    if (!m) return;
+    const authorId = window.resolveMomentAuthorKey(m);
+    const authorDisp = authorId === 'me' ? ST.user.name : getDisplayName(authorId, 'public');
+
+    openModal(`
+      <div class="flex flex-col gap-3">
+        <div class="flex items-center justify-between"><strong class="text-[15px]">评论 ${esc(authorDisp)}</strong><button type="button" onclick="closeModal()" class="text-[13px]" style="color:var(--text-sub)">取消</button></div>
+        <input id="mcTxt" class="wx-inp" placeholder="写一句评论…" />
+        <button type="button" id="mcGo" class="wx-btn-green">发送</button>
+      </div>`);
+    setTimeout(() => $('mcTxt')?.focus(), 50);
+
+    $('mcGo').onclick = async () => {
+      const t = $('mcTxt').value.trim();
+      if (!t) return;
+      m.comments = m.comments || [];
+      m.comments.push({ a: ST.user.name, t });
+      saveST(); closeModal(); SFX.tap(); refreshMomentInPlace(m);
+
+      const rid = (authorId && authorId !== 'me' && !authorId.startsWith('name:')) ? authorId : 'chichuan';
+      const rDisp = getDisplayName(rid, 'public');
+      let reply = buildCleanOfflineComment(rid, 'me');
+
+      if (isApiReady()) {
+        try {
+          const cObj = rid === 'chichuan' ? null : (ST.contacts || []).find(x => x.id === rid);
+          const j = await callAPI({
+            systemPrompt: cObj ? window.buildContactSystemPrompt(cObj) : window.buildSystemPrompt(t),
+            userPrompt: `这是「${authorDisp}」发的朋友圈：${m.text || '（配图）'}\n${ST.user.name}评论说：“${t}”。请以「${rDisp}」本人自然口吻简短回复一句（8~34字）。返回JSON：{"r":"回复"}`,
+            temperature: 0.76
+          });
+          if (j && (j.r || j.reply || j.bubbles?.[0])) reply = String(j.r || j.reply || j.bubbles[0]).trim();
+        } catch {}
+      }
+
+      setTimeout(() => {
+        m.comments.push({ a: rDisp, replyTo: ST.user.name, t: reply });
+        saveST(); SFX.msg(); refreshMomentInPlace(m);
+      }, 900);
+    };
+  };
+
+  /* =========================================================================
+     三、挂钩渲染视图：朋友圈、个人主页、群聊/私聊气泡、好友配置与联系人资料
+     ========================================================================= */
+  const _prevRenderMomentsTab = window.renderMomentsTab;
+  window.renderMomentsTab = function (preserveScroll = false) {
+    normalizeMomentsData(false);
+    _prevRenderMomentsTab(preserveScroll);
+    const view = $('mainView');
+    if (!view) return;
+
+    // 1) 顶部按钮改为清爽的微信名（如「✨ 让迟川发动态」）
+    const dadBtn = $('momTriggerDad');
+    if (dadBtn) {
+      dadBtn.textContent = `✨ 让${getDisplayName('chichuan', 'public')}发动态`;
+      dadBtn.onclick = window.generateDadMoment;
+    }
+    if ($('momTriggerNpc')) $('momTriggerNpc').onclick = window.generateFriendMoment;
+    if ($('momPostMe')) $('momPostMe').onclick = window.openNewMomentModal;
+
+    // 2) 把所有「✨摇人」按钮全部接管到新版社交圈摇人引擎
+    view.querySelectorAll('[data-msummon]').forEach(btn => {
+      const idx = Number(btn.dataset.msummon);
+      btn.onclick = () => {
+        SFX.tap();
+        const m = ST.moments[idx];
+        if (m) smartSummonFriendsToMoment(m, false);
+      };
+    });
+  };
+
+  // 个人主页：上方显示备注（或微信名），下方加微信同款「微信昵称：XXX」+「✎ 备注/昵称」
+  const _prevRenderProfile = window.renderPersonalProfile;
+  window.renderPersonalProfile = function () {
+    _prevRenderProfile();
+    const key = RT.profileKey;
+    const id = resolvePersonId(key);
+    if (!id || id === 'me') return;
+    const p = getPersonInfo(id);
+    const profLayer = $('profileLayer');
+    if (!profLayer) return;
+
+    const bioSec = profLayer.querySelector('.px-4.pt-9.pb-4.border-b');
+    if (bioSec && !bioSec.querySelector('.wx-prof-nick-row')) {
+      const row = document.createElement('div');
+      row.className = 'wx-prof-nick-row';
+      row.innerHTML = `
+        <span>微信昵称：${esc(p.wxName || p.realName)}</span>
+        <button type="button" class="wx-prof-edit-chip" id="profEditNameBtn">✎ 改备注/昵称</button>`;
+      bioSec.insertBefore(row, bioSec.firstChild);
+      const editBtn = document.getElementById('profEditNameBtn');
+      if (editBtn) editBtn.onclick = () => window.openEditNameRemarkModal(id);
+    }
+  };
+
+  // 群聊发言人名字 / 撤回名字 / 拍一拍名字自动按场景区分「微信名 vs 备注」
+  const _prevRenderChatMsg = window.renderChatMsgHTML;
+  window.renderChatMsgHTML = function (m, idx, prevTs, sess) {
+    if (!m) return _prevRenderChatMsg(m, idx, prevTs, sess);
+    const scene = sess.kind === 'group' ? 'public' : 'private';
+    let copy = m;
+
+    if (m.type === 'recalled') {
+      const sid = resolvePersonId(m.senderId || m.senderName) || (sess.kind === 'dad' ? 'chichuan' : sess.id);
+      copy = { ...m, senderName: getDisplayName(sid, scene) };
+    } else if (m.type === 'pat' && m.targetId && m.targetId !== 'me') {
+      const tid = resolvePersonId(m.targetId || m.targetName);
+      if (tid) copy = { ...m, targetName: getDisplayName(tid, scene) };
+    } else if (sess.kind === 'group' && m.side === 'him') {
+      const sid = resolvePersonId(m.senderId || m.senderName);
+      if (sid) copy = { ...m, senderId: sid, senderName: getDisplayName(sid, 'public') };
+    }
+    return _prevRenderChatMsg(copy, idx, prevTs, sess);
+  };
+
+  // 迟川好友配置 → 基础配置：拆成「我对他的备注」+「他的微信昵称」+ 展示开关
+  const _prevRenderFriendCfg = window.renderFriendConfigView;
+  window.renderFriendConfigView = function () {
+    _prevRenderFriendCfg();
+    if (RT.friendSubTab !== 'basic') return;
+    ensureNameSchema();
+
+    const nameInp = $('fcName');
+    if (nameInp && nameInp.parentElement && !document.getElementById('fcWxNameInp')) {
+      const lbl = nameInp.parentElement.querySelector('div');
+      if (lbl) lbl.textContent = '我对他的备注（私聊显示）';
+      nameInp.value = ST.friend.remark || '';
+      nameInp.placeholder = '留空则显示微信昵称';
+
+      const grid = nameInp.parentElement.parentElement;
+      if (grid) {
+        const wxWrap = document.createElement('div');
+        wxWrap.innerHTML = `<div class="text-[11.5px] mb-1" style="color:var(--text-sub)">他的微信昵称（朋友圈/群聊）</div><input id="fcWxNameInp" class="wx-inp" value="${esc(ST.friend.wxName || '迟川')}" placeholder="如：Cyrus / 迟川" />`;
+        grid.insertBefore(wxWrap, nameInp.parentElement.nextSibling);
+
+        const swWrap = document.createElement('div');
+        swWrap.className = 'col-span-2 flex items-center justify-between p-2.5 rounded-lg';
+        swWrap.style.background = 'var(--bg-page)';
+        swWrap.innerHTML = `
+          <div>
+            <div class="text-[12.5px] font-medium">朋友圈与群聊显示微信昵称</div>
+            <div class="text-[10.5px]" style="color:var(--text-sub)">关闭则全站都显示备注名</div>
+          </div>
+          <button type="button" id="fcPubWxSw" class="wx-sw ${ST.nameDisplay.publicUseWxName ? 'on' : ''}"><i></i></button>`;
+        grid.appendChild(swWrap);
+
+        $('fcPubWxSw').onclick = () => {
+          ST.nameDisplay.publicUseWxName = !ST.nameDisplay.publicUseWxName;
+          saveST();
+          window.renderFriendConfigView();
+        };
+      }
+    }
+
+    const saveBtn = $('fcSaveBtn');
+    if (saveBtn) {
+      saveBtn.onclick = () => {
+        if ($('fcRoutine')) ST.friend.routine = $('fcRoutine').value;
+        if ($('fcCity')) ST.friend.city = $('fcCity').value.trim() || '上海';
+        if ($('fcName')) ST.friend.remark = $('fcName').value.trim();
+        if ($('fcWxNameInp')) ST.friend.wxName = $('fcWxNameInp').value.trim() || '迟川';
+        ST.friend.name = ST.friend.remark || ST.friend.wxName || '迟川';
+        if ($('fcCallMe')) ST.friend.callMe = $('fcCallMe').value.trim() || '宝宝';
+        if ($('fcCallHim')) ST.user.callHim = $('fcCallHim').value.trim() || '爸爸';
+        if ($('fcBindPer')) ST.friend.boundPersonaId = $('fcBindPer').value;
+        normalizeMomentsData(false);
+        saveST();
+        SFX.soft();
+        closeConfigLayer();
+        toast('好友配置已保存 ✓');
+      };
+    }
+  };
+
+  // 普通好友资料页（陈序/林家豪/莉莉/乔尼）：同样拆分「备注」与「微信昵称」
+  const _prevRenderContactCfg = window.renderContactConfigView;
+  window.renderContactConfigView = function () {
+    _prevRenderContactCfg();
+    const sess = getChatSession(RT.activeChatId);
+    if (sess.kind !== 'contact') return;
+    const c = sess.obj;
+    const nameInp = $('ccName');
+    if (nameInp && nameInp.parentElement && !document.getElementById('ccWxNameInp')) {
+      const lbl = nameInp.parentElement.querySelector('div');
+      if (lbl) lbl.textContent = '我对 TA 的备注（私聊显示，可留空）';
+      nameInp.value = c.remark || '';
+
+      const wxWrap = document.createElement('div');
+      wxWrap.innerHTML = `<div class="text-[12px] mb-1" style="color:var(--text-sub)">TA 的微信昵称（朋友圈/群聊显示）</div><input id="ccWxNameInp" class="wx-inp" value="${esc(c.wxName || c.realName || '')}" />`;
+      nameInp.parentElement.parentElement.insertBefore(wxWrap, nameInp.parentElement.nextSibling);
+    }
+    const saveBtn = $('ccSave');
+    if (saveBtn) {
+      saveBtn.onclick = () => {
+        c.remark = ($('ccName')?.value || '').trim();
+        c.wxName = ($('ccWxNameInp')?.value || '').trim() || c.realName || '好友';
+        c.name = c.remark || c.wxName;
+        c.bio = ($('ccBio')?.value || '').trim();
+        c.persona = ($('ccPer')?.value || '').trim() || c.persona;
+        normalizeMomentsData(false);
+        saveST();
+        SFX.soft();
+        closeConfigLayer();
+        toast('好友备注与微信名已保存 ✓');
+      };
+    }
+  };
+
+  /* =========================================================================
+     四、彻底关掉固定 4 句旧撤回词库 → 升级为「AI 紧扣语境实时动态生成撤回」！
+     ========================================================================= */
+  const _lastDynRecallAt = Object.create(null);
+
+  // 1) 给所有新消息自动标记 _skipRecall: true，彻底静默旧版硬编码 RECALL_SLIPS
+  const _prevPushIncoming = window.pushIncomingToChat;
+  window.pushIncomingToChat = function (chatId, fields) {
+    const nextFields = (fields && typeof fields === 'object')
+      ? { ...fields, _skipRecall: true }
+      : fields;
+    return _prevPushIncoming.call(this, chatId, nextFields);
+  };
+
+  function scheduleDynamicRecall(chatId, senderId, recallText, delayMs) {
+    const text = String(recallText || '').trim().replace(/^["'「『]|["'」』]$/g, '');
+    if (!text || text.length < 3 || /^(无|null|none|空)$/i.test(text)) return;
+
+    const sess = getChatSession(chatId);
+    if (!sess || !Array.isArray(sess.msgs)) return;
+    // 防重复：检查最近 15 条撤回里有没有说过一模一样的
+    const recentRecs = sess.msgs.filter(m => m && m.type === 'recalled').slice(-15).map(m => m.text);
+    if (recentRecs.includes(text)) return;
+
+    _lastDynRecallAt[chatId] = Date.now();
+    const sid = resolvePersonId(senderId) || (sess.kind === 'dad' ? 'chichuan' : sess.id);
+    const dispName = getDisplayName(sid, sess.kind === 'group' ? 'public' : 'private');
+
+    setTimeout(() => {
+      const slipMsg = {
+        id: 'drc_' + Date.now() + '_' + Math.floor(Math.random() * 99),
+        side: 'him',
+        type: 'text',
+        senderId: sid,
+        senderName: dispName,
+        text,
+        ts: Date.now(),
+        _isRecallSlip: true,
+        _skipRecall: true,
+        _fromBanter: true
+      };
+      sess.msgs.push(slipMsg);
+      if (sess.msgs.length > 200) sess.msgs.shift();
+      saveST();
+      SFX.msg();
+      if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(true);
+      else renderMain();
+
+      // 发出 2.2 秒后，TA 自己悄悄撤回，轻触即可偷看原话！
+      setTimeout(() => {
+        slipMsg.type = 'recalled';
+        slipMsg.peeked = false;
+        saveST();
+        if (RT.chatOpen && RT.activeChatId === chatId) window.renderChat(false);
+        else renderMain();
+      }, 2200);
+    }, delayMs);
+  }
+
+  // 2) 拦截 callAPI：把动态撤回指令无感顺路塞进聊天请求（0 额外 API 次数！）
+  const _prevCallAPI = window.callAPI;
+  if (typeof _prevCallAPI === 'function') {
+    window.callAPI = async function (rawOpts) {
+      const opts = { ...(rawOpts || {}) };
+      const sysStr = String(opts.systemPrompt || '');
+      const upStr = String(opts.userPrompt || '');
+
+      const isNonChat = sysStr.includes('朋友圈') || upStr.includes('朋友圈')
+        || sysStr.includes('语音通话') || upStr.includes('通话上下文')
+        || upStr.includes('触发拍一拍') || upStr.includes('拍了拍自己')
+        || upStr.includes('定时提醒') || upStr.includes('作息类型')
+        || upStr.includes('抢红包') || upStr.includes('{"ok":true}');
+
+      const isGroupChat = !isNonChat && sysStr.includes('groupMsgs');
+      const isPrivateChat = !isNonChat && !isGroupChat && Array.isArray(opts.turns) && opts.turns.length > 0;
+
+      let targetChatId = RT.activeChatId || 'chichuan';
+      if (isGroupChat) {
+        const gm = sysStr.match(/微信群「([^」]+)」/);
+        if (gm) {
+          const hit = (ST.groups || []).find(g => g.name === gm[1]);
+          if (hit) targetChatId = hit.id;
+        }
+      }
+
+      const sess = getChatSession(targetChatId);
+      const lastRecTs = _lastDynRecallAt[targetChatId] || 0;
+      const tailHasRec = (sess.msgs || []).slice(-4).some(m => m && m.type === 'recalled');
+      const canOfferRecall = (isGroupChat || isPrivateChat)
+        && !tailHasRec
+        && (Date.now() - lastRecTs > 95000); // 至少间隔约 1.5 分钟才可能再次触发，保持惊喜感
+
+      if (canOfferRecall) {
+        if (isGroupChat) {
+          opts.systemPrompt = sysStr + `\n【偶尔秒撤回彩蛋（可选，不要每轮都发！）】如果某位群友顺着当前刚聊的话题一时嘴瓢、差点爆料、发错吐槽或说出太直白不好意思的话（约 25% 概率触发，不合适则不填），可在返回 JSON 最外层加 "recall":{"senderId":"chichuan或chenxu或linjiahao","text":"8~26字紧扣刚才话题的话"}，发出2秒后会自动撤回；平时不触发时不要写 recall 字段。`;
+        } else {
+          opts.systemPrompt = sysStr + `\n【偶尔秒撤回彩蛋（可选，不要每轮都发！）】如果顺着刚才正在聊的话题，你一时冲动打出了一句太直白、微吃醋、差点说漏嘴或略不好意思的话（约 25% 概率触发，严禁套用模板，必须紧扣刚才的对话内容！），可填在 JSON 顶层 "recall":"8~26字新鲜内容" 字段里，发出2秒后会自动撤回；平时不合适时 "recall" 留空 ""。`;
+        }
+      }
+
+      const res = await _prevCallAPI.call(this, opts);
+
+      if (canOfferRecall && res && typeof res === 'object' && res.recall) {
+        const rec = res.recall;
+        delete res.recall;
+
+        if (isGroupChat && typeof rec === 'object' && rec.text) {
+          const cnt = Array.isArray(res.groupMsgs) ? res.groupMsgs.length : 1;
+          const sid = resolvePersonId(rec.senderId) || 'chichuan';
+          const delay = Math.min(9200, 1600 + cnt * 2400);
+          scheduleDynamicRecall(targetChatId, sid, rec.text, delay);
+        } else if (typeof rec === 'string' && rec.trim()) {
+          const cnt = Array.isArray(res.bubbles) ? res.bubbles.length : 1;
+          const sid = sess.kind === 'dad' ? 'chichuan' : sess.id;
+          const delay = 1400 + cnt * 950;
+          scheduleDynamicRecall(targetChatId, sid, rec, delay);
+        }
+      }
+
+      return res;
+    };
+  }
+
+  // 立即刷新当前页面让新名字规则和去重生效
+  if (RT.profileKey) window.renderPersonalProfile();
+  if (RT.chatOpen) window.renderChat(false);
+  else if (typeof window.renderMain === 'function') window.renderMain();
+})();
+</script>
 </body>
 </html>
